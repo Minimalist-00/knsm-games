@@ -10,8 +10,31 @@ const mPlus = M_PLUS_1p({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL("https://knsm-nextplay.vercel.app"),
   title: "KNSM NextPlay",
-  description: "KNSM メンバー用ゲーム管理",
+  description: "KNSM メンバー用 Steam ゲーム共有・管理アプリ",
+  openGraph: {
+    title: "KNSM NextPlay",
+    description: "KNSM メンバー用 Steam ゲーム共有・管理アプリ",
+    url: "https://knsm-nextplay.vercel.app",
+    siteName: "KNSM NextPlay",
+    locale: "ja_JP",
+    type: "website",
+    images: [
+      {
+        url: "/og-image.png",
+        width: 1200,
+        height: 630,
+        alt: "KNSM NextPlay トップ画面",
+      },
+    ],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "KNSM NextPlay",
+    description: "KNSM メンバー用 Steam ゲーム共有・管理アプリ",
+    images: ["/og-image.png"],
+  },
   robots: {
     index: false,
     follow: false,

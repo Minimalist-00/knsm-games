@@ -32,12 +32,17 @@ export function GameCard({
   onDelete,
   onTagClick,
 }: GameCardProps) {
+  const isPlayed = game.status === "played";
+
   // ジャンルを優先し、カテゴリと合わせて最大4チップ表示
-  const displayTags = Array.from(
-    new Set([...(game.genres ?? []), ...(game.categories ?? [])])
-  ).slice(0, 4);
+  const displayTags = isPlayed
+    ? []
+    : Array.from(
+        new Set([...(game.genres ?? []), ...(game.categories ?? [])])
+      ).slice(0, 4);
 
   const hasDiscount =
+    !isPlayed &&
     !game.comingSoon &&
     !game.isFree &&
     game.discountPercent > 0 &&
@@ -71,19 +76,21 @@ export function GameCard({
           </span>
         </a>
 
-        {/* 左上バッジ: 割引中 / 発売前 */}
-        <div className="pointer-events-none absolute left-1.5 top-1.5 flex items-center gap-1 sm:left-2.5 sm:top-2.5">
-          {game.comingSoon && (
-            <span className="rounded-full bg-amber-500/95 px-2 py-0.5 text-[10px] font-bold text-white shadow-xs sm:px-2.5 sm:text-xs">
-              発売前
-            </span>
-          )}
-          {hasDiscount && (
-            <span className="rounded-full bg-emerald-500/95 px-2 py-0.5 text-[10px] font-bold text-white shadow-xs sm:px-2.5 sm:text-xs">
-              {game.discountPercent}% OFF
-            </span>
-          )}
-        </div>
+        {/* 左上バッジ: 割引中 / 発売前（プレイ済みでは非表示） */}
+        {!isPlayed && (
+          <div className="pointer-events-none absolute left-1.5 top-1.5 flex items-center gap-1 sm:left-2.5 sm:top-2.5">
+            {game.comingSoon && (
+              <span className="rounded-full bg-amber-500/95 px-2 py-0.5 text-[10px] font-bold text-white shadow-xs sm:px-2.5 sm:text-xs">
+                発売前
+              </span>
+            )}
+            {hasDiscount && (
+              <span className="rounded-full bg-emerald-500/95 px-2 py-0.5 text-[10px] font-bold text-white shadow-xs sm:px-2.5 sm:text-xs">
+                {game.discountPercent}% OFF
+              </span>
+            )}
+          </div>
+        )}
 
         {/* 右上: お気に入りトグル */}
         <button
@@ -117,44 +124,47 @@ export function GameCard({
             {game.title}
           </h2>
 
-          <div className="flex flex-wrap items-center justify-between gap-1 sm:gap-2">
-            {game.comingSoon ? (
-              <div className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-600 sm:text-xs">
-                <Calendar className="h-3 w-3 shrink-0 sm:h-3.5 sm:w-3.5" />
-                <span className="truncate">
-                  発売日: {game.releaseDateText || "None"}
-                </span>
-              </div>
-            ) : game.isFree ? (
-              <span className="text-xs font-bold text-emerald-600 sm:text-sm">
-                無料
-              </span>
-            ) : hasDiscount ? (
-              <div className="flex items-baseline gap-1 sm:gap-1.5">
-                <span className="text-[10px] text-[#90A6BF] line-through sm:text-xs">
-                  {formatJpy(game.priceInitial!)}
-                </span>
-                <span className="text-xs font-bold text-emerald-600 sm:text-sm">
-                  {formatJpy(game.priceFinal!)}
-                </span>
-              </div>
-            ) : game.priceFinal !== null ? (
-              <span className="text-xs font-bold text-[#2B4865] sm:text-sm">
-                {formatJpy(game.priceFinal)}
-              </span>
-            ) : (
-              <span className="text-[11px] font-medium text-[#8BA4BF] sm:text-xs">
-                価格未定
-              </span>
-            )}
+          {(!isPlayed || game.playerCount) && (
+            <div className="flex flex-wrap items-center justify-between gap-1 sm:gap-2">
+              {!isPlayed &&
+                (game.comingSoon ? (
+                  <div className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-600 sm:text-xs">
+                    <Calendar className="h-3 w-3 shrink-0 sm:h-3.5 sm:w-3.5" />
+                    <span className="truncate">
+                      発売日: {game.releaseDateText || "None"}
+                    </span>
+                  </div>
+                ) : game.isFree ? (
+                  <span className="text-xs font-bold text-emerald-600 sm:text-sm">
+                    無料
+                  </span>
+                ) : hasDiscount ? (
+                  <div className="flex items-baseline gap-1 sm:gap-1.5">
+                    <span className="text-[10px] text-[#90A6BF] line-through sm:text-xs">
+                      {formatJpy(game.priceInitial!)}
+                    </span>
+                    <span className="text-xs font-bold text-emerald-600 sm:text-sm">
+                      {formatJpy(game.priceFinal!)}
+                    </span>
+                  </div>
+                ) : game.priceFinal !== null ? (
+                  <span className="text-xs font-bold text-[#2B4865] sm:text-sm">
+                    {formatJpy(game.priceFinal)}
+                  </span>
+                ) : (
+                  <span className="text-[11px] font-medium text-[#8BA4BF] sm:text-xs">
+                    価格未定
+                  </span>
+                ))}
 
-            {game.playerCount && (
-              <span className="inline-flex items-center gap-0.5 rounded-full bg-[#EFF5FC] px-1.5 py-0.5 text-[10px] font-medium text-[#46678A] sm:gap-1 sm:px-2.5 sm:text-[11px]">
-                <Users className="h-2.5 w-2.5 text-[#6B9AD0] sm:h-3 sm:w-3" />
-                {game.playerCount}
-              </span>
-            )}
-          </div>
+              {game.playerCount && (
+                <span className="inline-flex items-center gap-0.5 rounded-full bg-[#EFF5FC] px-1.5 py-0.5 text-[10px] font-medium text-[#46678A] sm:gap-1 sm:px-2.5 sm:text-[11px]">
+                  <Users className="h-2.5 w-2.5 text-[#6B9AD0] sm:h-3 sm:w-3" />
+                  {game.playerCount}
+                </span>
+              )}
+            </div>
+          )}
         </div>
 
         {/* 一言メモ: 左だけの縁を廃止し、柔らかい淡青背景＋アイコンで自然に区別 */}
