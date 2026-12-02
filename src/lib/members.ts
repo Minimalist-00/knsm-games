@@ -18,14 +18,14 @@ export const MEMBERS: MemberConfig[] = [
     fallbackName: "けい",
   },
   {
-    id: "member_2",
-    url: "https://steamcommunity.com/profiles/76561199181735276",
-    fallbackName: "せろり",
-  },
-  {
     id: "member_3",
     url: "https://steamcommunity.com/profiles/76561199023367729",
     fallbackName: "のりすけ",
+  },
+  {
+    id: "member_2",
+    url: "https://steamcommunity.com/profiles/76561199181735276",
+    fallbackName: "せろり",
   },
   {
     id: "member_4",
