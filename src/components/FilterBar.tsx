@@ -7,21 +7,15 @@ import {
   ArrowUpDown,
   ChevronDown,
   ChevronUp,
-  X,
   CheckCircle2,
   Bookmark,
   Users,
   Clock,
   SlidersHorizontal,
 } from "lucide-react";
-import type {
-  GameStatus,
-  MemberProfile,
-  OsFilterOption,
-  SortOption,
-} from "@/types/game";
+import type { GameStatus, MemberProfile, SortOption } from "@/types/game";
 import { MemberAvatar } from "./MemberAvatar";
-import { AppleLogoIcon, WindowsLogoIcon } from "./PlatformIcons";
+import { AppleLogoIcon } from "./PlatformIcons";
 
 export type PlayerCountFilterOption = null | 2 | 3 | 4;
 
@@ -47,11 +41,10 @@ interface FilterBarProps {
   members: MemberProfile[];
   activeFilterMemberIds: string[];
   onToggleMemberFilter: (memberId: string) => void;
-  onResetMemberFilter: () => void;
   minPlayersFilter: PlayerCountFilterOption;
   onChangeMinPlayers: (value: PlayerCountFilterOption) => void;
-  osFilter: OsFilterOption;
-  onChangeOsFilter: (value: OsFilterOption) => void;
+  onlyMac: boolean;
+  onToggleOnlyMac: () => void;
   showComingSoon: boolean;
   onToggleComingSoon: () => void;
   comingSoonCount: number;
@@ -71,11 +64,10 @@ export function FilterBar({
   members,
   activeFilterMemberIds,
   onToggleMemberFilter,
-  onResetMemberFilter,
   minPlayersFilter,
   onChangeMinPlayers,
-  osFilter,
-  onChangeOsFilter,
+  onlyMac,
+  onToggleOnlyMac,
   showComingSoon,
   onToggleComingSoon,
   comingSoonCount,
@@ -86,11 +78,11 @@ export function FilterBar({
     activeFilterMemberIds.length > 0 &&
     activeFilterMemberIds.length < ALL_MEMBER_IDS.length;
 
-  const activeAdvancedFilterCount =
-    (isMemberFiltering ? 1 : 0) +
-    (minPlayersFilter !== null ? 1 : 0) +
-    (osFilter !== "all" ? 1 : 0) +
-    (activeTab === "wishlist" && showComingSoon ? 1 : 0);
+  const hasAdvancedFilter =
+    isMemberFiltering ||
+    minPlayersFilter !== null ||
+    onlyMac ||
+    (activeTab === "wishlist" && showComingSoon);
 
   return (
     <div className="space-y-2.5">
@@ -191,24 +183,19 @@ export function FilterBar({
             <span className="hidden sm:inline">割引中</span>
           </button>
 
-          {/* 絞り込みパネル開閉ボタン（メンバー・人数・OS・発売前を格納） */}
+          {/* 絞り込みパネル開閉ボタン（固定テキスト「絞り込み」） */}
           <button
             type="button"
             onClick={() => setIsFilterPanelOpen((prev) => !prev)}
             aria-expanded={isFilterPanelOpen}
             className={`inline-flex h-9 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-2.5 text-xs font-medium transition active:scale-[0.98] sm:gap-1.5 sm:px-3.5 ${
-              isFilterPanelOpen || activeAdvancedFilterCount > 0
+              isFilterPanelOpen || hasAdvancedFilter
                 ? "border-[#8EC5FC] bg-[#EAF3FE] text-[#2B5D95] shadow-2xs"
                 : "border-[#DCE8F6] bg-white text-[#5B7896] hover:border-[#A8CCF5] hover:text-[#2B4865]"
             }`}
           >
             <SlidersHorizontal className="h-3.5 w-3.5" />
-            <span>
-              絞り込み
-              {activeAdvancedFilterCount > 0
-                ? ` (${activeAdvancedFilterCount})`
-                : ""}
-            </span>
+            <span>絞り込み</span>
             {isFilterPanelOpen ? (
               <ChevronUp className="h-3.5 w-3.5" />
             ) : (
@@ -234,19 +221,19 @@ export function FilterBar({
         </div>
       </div>
 
-      {/* 開閉式 絞り込みパネル（メンバー・人数3択・OS・発売前） */}
+      {/* 開閉式 絞り込みパネル（メンバー・人数3択・Mac対応・発売前） */}
       {isFilterPanelOpen && (
-        <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-[#E2ECF7] bg-white px-3.5 py-2.5 shadow-[0_6px_20px_-6px_rgba(120,165,215,0.16)]">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E2ECF7] bg-white px-3.5 py-3 shadow-[0_6px_20px_-6px_rgba(120,165,215,0.16)]">
           {/* メンバーアバター絞り込み（初期全員ON・クリックでOFF） */}
           <div
             data-testid="filter-members"
-            className="flex items-center gap-2"
+            className="flex items-center gap-2.5"
             aria-label="参加メンバーで絞り込み"
           >
             <span className="text-[11px] font-semibold text-[#6B84A0]">
               メンバー
             </span>
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-2.5">
               {members.map((member) => {
                 const isOn = activeFilterMemberIds.includes(member.id);
                 return (
@@ -261,20 +248,9 @@ export function FilterBar({
                 );
               })}
             </div>
-            {isMemberFiltering && (
-              <button
-                type="button"
-                onClick={onResetMemberFilter}
-                className="inline-flex items-center gap-0.5 rounded-full bg-[#EFF5FC] px-2 py-0.5 text-[11px] font-medium text-[#4A77A8] hover:bg-[#DCEBFC]"
-                aria-label="メンバーを全員ONに戻す"
-              >
-                <X className="h-3 w-3" />
-                <span>全員ON</span>
-              </button>
-            )}
           </div>
 
-          {/* プレイ人数3択 + OS絞り込み + 発売前トグル */}
+          {/* プレイ人数3択 + Mac対応トグル + 発売前トグル */}
           <div className="flex flex-wrap items-center gap-2">
             {/* プレイ人数 3択チップ（再クリックで解除） */}
             <div
@@ -305,51 +281,20 @@ export function FilterBar({
               })}
             </div>
 
-            {/* OS 絞り込み（全OS / Mac対応 / Winのみ） */}
-            <div
-              className="inline-flex h-8 items-center rounded-full border border-[#DCE8F6] bg-[#FAFDFE] p-0.5"
-              role="group"
-              aria-label="対応OSで絞り込み"
+            {/* Mac対応トグル */}
+            <button
+              type="button"
+              onClick={onToggleOnlyMac}
+              aria-pressed={onlyMac}
+              className={`inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-2.5 text-xs font-medium transition active:scale-[0.98] ${
+                onlyMac
+                  ? "border-[#8EC5FC] bg-[#EAF3FE] text-[#2B5D95] shadow-2xs"
+                  : "border-[#DCE8F6] bg-[#FAFDFE] text-[#5B7896] hover:border-[#A8CCF5] hover:text-[#2B4865]"
+              }`}
             >
-              <button
-                type="button"
-                onClick={() => onChangeOsFilter("all")}
-                aria-pressed={osFilter === "all"}
-                className={`rounded-full px-2.5 py-1 text-[11px] font-medium transition ${
-                  osFilter === "all"
-                    ? "bg-[#7CB9F7] text-white shadow-2xs"
-                    : "text-[#5B7896] hover:text-[#2B4865]"
-                }`}
-              >
-                全OS
-              </button>
-              <button
-                type="button"
-                onClick={() => onChangeOsFilter("mac")}
-                aria-pressed={osFilter === "mac"}
-                className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium transition ${
-                  osFilter === "mac"
-                    ? "bg-[#7CB9F7] text-white shadow-2xs"
-                    : "text-[#5B7896] hover:text-[#2B4865]"
-                }`}
-              >
-                <AppleLogoIcon className="h-3 w-3" />
-                <span>Mac対応</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => onChangeOsFilter("windows_only")}
-                aria-pressed={osFilter === "windows_only"}
-                className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium transition ${
-                  osFilter === "windows_only"
-                    ? "bg-[#7CB9F7] text-white shadow-2xs"
-                    : "text-[#5B7896] hover:text-[#2B4865]"
-                }`}
-              >
-                <WindowsLogoIcon className="h-3 w-3" />
-                <span>Winのみ</span>
-              </button>
-            </div>
+              <AppleLogoIcon className="h-3.5 w-3.5" />
+              <span>Mac対応</span>
+            </button>
 
             {activeTab === "wishlist" && (
               <button

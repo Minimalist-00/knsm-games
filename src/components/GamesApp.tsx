@@ -6,7 +6,6 @@ import type {
   GameItem,
   GameStatus,
   MemberProfile,
-  OsFilterOption,
   SortOption,
   ToastMessage,
 } from "@/types/game";
@@ -33,7 +32,7 @@ export function GamesApp() {
   ]);
   const [minPlayersFilter, setMinPlayersFilter] =
     useState<PlayerCountFilterOption>(null);
-  const [osFilter, setOsFilter] = useState<OsFilterOption>("all");
+  const [onlyMac, setOnlyMac] = useState(false);
   const [showComingSoon, setShowComingSoon] = useState(false);
   const [sortBy, setSortBy] = useState<SortOption>("newest");
 
@@ -264,10 +263,7 @@ export function GamesApp() {
           if (g.maxPlayers !== minPlayersFilter) return false;
         }
       }
-      if (osFilter === "mac" && !g.supportsMac) {
-        return false;
-      }
-      if (osFilter === "windows_only" && g.supportsMac) {
+      if (onlyMac && !g.supportsMac) {
         return false;
       }
       return true;
@@ -309,7 +305,7 @@ export function GamesApp() {
     onlyDiscount,
     activeFilterMemberIds,
     minPlayersFilter,
-    osFilter,
+    onlyMac,
     sortBy,
   ]);
 
@@ -322,7 +318,7 @@ export function GamesApp() {
     onlyDiscount ||
     isMemberFiltering ||
     minPlayersFilter !== null ||
-    osFilter !== "all";
+    onlyMac;
 
   return (
     <div className="min-h-screen bg-[#F3F7FD]">
@@ -354,13 +350,10 @@ export function GamesApp() {
               members={members}
               activeFilterMemberIds={activeFilterMemberIds}
               onToggleMemberFilter={handleToggleMemberFilter}
-              onResetMemberFilter={() =>
-                setActiveFilterMemberIds([...ALL_MEMBER_IDS])
-              }
               minPlayersFilter={minPlayersFilter}
               onChangeMinPlayers={setMinPlayersFilter}
-              osFilter={osFilter}
-              onChangeOsFilter={setOsFilter}
+              onlyMac={onlyMac}
+              onToggleOnlyMac={() => setOnlyMac((v) => !v)}
               showComingSoon={showComingSoon}
               onToggleComingSoon={() => setShowComingSoon((v) => !v)}
               comingSoonCount={comingSoonCount}
@@ -385,7 +378,7 @@ export function GamesApp() {
                       setOnlyDiscount(false);
                       setActiveFilterMemberIds([...ALL_MEMBER_IDS]);
                       setMinPlayersFilter(null);
-                      setOsFilter("all");
+                      setOnlyMac(false);
                     }}
                     className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-[#DCE8F6] bg-white px-4 py-2 text-xs font-semibold text-[#3B5B7C] shadow-2xs hover:bg-[#F3F8FE]"
                   >

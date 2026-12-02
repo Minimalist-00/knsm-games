@@ -439,7 +439,7 @@ export function QuickAddBar({
             {members.length > 0 && (
               <div
                 data-testid="quick-add-members"
-                className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl border border-[#DCE8F6] bg-[#FAFDFE] px-2"
+                className="inline-flex h-10 shrink-0 items-center gap-2 rounded-xl border border-[#DCE8F6] bg-[#FAFDFE] px-2.5"
                 aria-label="追加時の参加メンバー選択"
               >
                 {members.map((member) => {
