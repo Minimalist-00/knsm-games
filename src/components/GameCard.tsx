@@ -147,7 +147,7 @@ export function GameCard({
       </div>
 
       {/* 中段 & 下段 */}
-      <div className="flex flex-1 flex-col gap-2 p-2.5 sm:gap-2.5 sm:p-4">
+      <div className="flex flex-1 flex-col gap-2 px-2.5 pb-2.5 pt-2 sm:gap-2 sm:px-3.5 sm:pb-3.5 sm:pt-2.5">
         {/* タイトル + 右上「…」メニュー & 価格/発売日 */}
         <div className="space-y-1">
           <div className="flex items-start justify-between gap-1">
@@ -302,7 +302,7 @@ export function GameCard({
 
         {/* タグチップ: 白背景＋細いペールブルー枠線＋#記号（プレイ済みでは非表示） */}
         {displayTags.length > 0 && (
-          <div className="mt-auto flex flex-wrap gap-1 pt-0.5 sm:gap-1.5">
+          <div className="flex flex-wrap gap-1 sm:gap-1.5">
             {displayTags.map((tag, idx) => {
               const isSelected = selectedTags.includes(tag);
               return (
