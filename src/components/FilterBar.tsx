@@ -61,10 +61,10 @@ export function FilterBar({
   return (
     <div className="space-y-3">
       {/* 上段: タブ切替 + フィルター & ソート */}
-      <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+      <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
         {/* リストタブ */}
         <div
-          className="inline-flex w-full rounded-full border border-[#E2ECF7] bg-white p-1 shadow-[0_4px_16px_-4px_rgba(120,165,215,0.14)] sm:w-auto"
+          className="inline-flex w-full shrink-0 rounded-full border border-[#E2ECF7] bg-white p-1 shadow-[0_4px_16px_-4px_rgba(120,165,215,0.14)] sm:w-auto"
           role="tablist"
           aria-label="ゲームリスト切替"
         >
@@ -73,7 +73,7 @@ export function FilterBar({
             role="tab"
             aria-selected={activeTab === "wishlist"}
             onClick={() => onTabChange("wishlist")}
-            className={`flex flex-1 items-center justify-center gap-1.5 rounded-full px-4 py-2 text-sm font-semibold transition-all sm:flex-none ${
+            className={`flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-4 py-2 text-sm font-semibold transition-all sm:flex-none ${
               activeTab === "wishlist"
                 ? "bg-gradient-to-r from-[#8BC4FC] to-[#6FAEF6] text-white shadow-[0_4px_12px_-3px_rgba(111,174,246,0.55)]"
                 : "text-[#65809C] hover:bg-[#F3F8FE] hover:text-[#2B4865]"
@@ -97,7 +97,7 @@ export function FilterBar({
             role="tab"
             aria-selected={activeTab === "played"}
             onClick={() => onTabChange("played")}
-            className={`flex flex-1 items-center justify-center gap-1.5 rounded-full px-4 py-2 text-sm font-semibold transition-all sm:flex-none ${
+            className={`flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-4 py-2 text-sm font-semibold transition-all sm:flex-none ${
               activeTab === "played"
                 ? "bg-[#3A5A7C] text-white shadow-xs"
                 : "text-[#65809C] hover:bg-[#F3F8FE] hover:text-[#2B4865]"
@@ -117,40 +117,44 @@ export function FilterBar({
           </button>
         </div>
 
-        {/* フィルター & ソートコントロール */}
-        <div className="flex flex-wrap items-center gap-2">
-          {/* お気に入りトグル */}
+        {/* フィルター & ソートコントロール（常に1行に収める） */}
+        <div className="flex flex-nowrap items-center gap-1.5 sm:gap-2">
+          {/* お気に入りトグル（スマホは星アイコンのみ / iPad・PCは文字付き） */}
           <button
             type="button"
             onClick={onToggleFavorite}
             aria-pressed={onlyFavorite}
-            className={`inline-flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-xs font-medium transition active:scale-[0.98] ${
+            aria-label="お気に入りで絞り込み"
+            title="お気に入り"
+            className={`inline-flex h-9 w-9 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full border text-xs font-medium transition active:scale-[0.98] sm:w-auto sm:px-3.5 ${
               onlyFavorite
                 ? "border-[#F4C46D] bg-[#FFF9EC] text-[#9A6712] shadow-2xs"
                 : "border-[#DCE8F6] bg-white text-[#5B7896] hover:border-[#A8CCF5] hover:text-[#2B4865]"
             }`}
           >
             <Star
-              className={`h-3.5 w-3.5 ${
+              className={`h-4 w-4 sm:h-3.5 sm:w-3.5 ${
                 onlyFavorite ? "fill-amber-400 text-amber-400" : ""
               }`}
             />
-            <span>お気に入り</span>
+            <span className="hidden sm:inline">お気に入り</span>
           </button>
 
-          {/* 割引中のみトグル */}
+          {/* 割引中のみトグル（スマホは%アイコンのみ / iPad・PCは文字付き） */}
           <button
             type="button"
             onClick={onToggleDiscount}
             aria-pressed={onlyDiscount}
-            className={`inline-flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-xs font-medium transition active:scale-[0.98] ${
+            aria-label="割引中で絞り込み"
+            title="割引中"
+            className={`inline-flex h-9 w-9 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full border text-xs font-medium transition active:scale-[0.98] sm:w-auto sm:px-3.5 ${
               onlyDiscount
                 ? "border-emerald-300 bg-emerald-50 text-emerald-700 shadow-2xs"
                 : "border-[#DCE8F6] bg-white text-[#5B7896] hover:border-[#A8CCF5] hover:text-[#2B4865]"
             }`}
           >
-            <Percent className="h-3.5 w-3.5" />
-            <span>割引中</span>
+            <Percent className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
+            <span className="hidden sm:inline">割引中</span>
           </button>
 
           {/* タグパネル開閉ボタン */}
@@ -158,7 +162,7 @@ export function FilterBar({
             type="button"
             onClick={() => setIsTagPanelOpen((prev) => !prev)}
             aria-expanded={isTagPanelOpen}
-            className={`inline-flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-xs font-medium transition active:scale-[0.98] ${
+            className={`inline-flex h-9 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-2.5 text-xs font-medium transition active:scale-[0.98] sm:gap-1.5 sm:px-3.5 ${
               isTagPanelOpen || selectedTags.length > 0
                 ? "border-[#8EC5FC] bg-[#EAF3FE] text-[#2B5D95] shadow-2xs"
                 : "border-[#DCE8F6] bg-white text-[#5B7896] hover:border-[#A8CCF5] hover:text-[#2B4865]"
@@ -177,13 +181,13 @@ export function FilterBar({
           </button>
 
           {/* ソート */}
-          <div className="relative ml-auto flex items-center sm:ml-0">
-            <ArrowUpDown className="pointer-events-none absolute left-3 h-3.5 w-3.5 text-[#8BA4BF]" />
+          <div className="relative ml-auto flex min-w-0 shrink items-center lg:ml-0">
+            <ArrowUpDown className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-[#8BA4BF] sm:left-3" />
             <select
               value={sortBy}
               onChange={(e) => onSortChange(e.target.value as SortOption)}
               aria-label="並び替え"
-              className="h-9 rounded-full border border-[#DCE8F6] bg-white pl-8 pr-3.5 text-xs font-medium text-[#2B4865] transition hover:border-[#A8CCF5] focus:border-[#7CB9F7] focus:outline-none focus:ring-2 focus:ring-[#7CB9F7]/25"
+              className="h-9 max-w-full rounded-full border border-[#DCE8F6] bg-white pl-7 pr-2.5 text-xs font-medium text-[#2B4865] transition hover:border-[#A8CCF5] focus:border-[#7CB9F7] focus:outline-none focus:ring-2 focus:ring-[#7CB9F7]/25 sm:pl-8 sm:pr-3.5"
             >
               <option value="newest">追加日新しい順</option>
               <option value="price_asc">価格が安い順</option>
