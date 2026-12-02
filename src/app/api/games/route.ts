@@ -99,8 +99,7 @@ export async function POST(request: NextRequest) {
     const status: GameStatus =
       body.status === "played" ? "played" : "wishlist";
     const memo = typeof body.memo === "string" ? body.memo.trim() : "";
-    const playerCount =
-      typeof body.playerCount === "string" ? body.playerCount.trim() : "";
+    const playerCount = details.playerCount;
 
     const [inserted] = await db
       .insert(games)

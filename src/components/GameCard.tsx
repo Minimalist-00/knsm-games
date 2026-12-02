@@ -171,7 +171,7 @@ export function GameCard({
           {game.memo ? (
             <p className="line-clamp-2 flex-1">{game.memo}</p>
           ) : (
-            <span className="flex-1">メモ・人数を追加...</span>
+            <span className="flex-1">メモを追加...</span>
           )}
         </button>
 

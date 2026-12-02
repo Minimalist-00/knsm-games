@@ -1,24 +1,22 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { X, Loader2, Users, MessageSquareText, Trash2 } from "lucide-react";
+import { X, Loader2, MessageSquareText, Trash2 } from "lucide-react";
 import type { GameItem } from "@/types/game";
 
 interface EditGameModalProps {
   game: GameItem | null;
   onClose: () => void;
-  onSave: (id: number, memo: string, playerCount: string) => Promise<void>;
+  onSave: (id: number, memo: string) => Promise<void>;
 }
 
 export function EditGameModal({ game, onClose, onSave }: EditGameModalProps) {
   const [memo, setMemo] = useState("");
-  const [playerCount, setPlayerCount] = useState("");
   const [isSaving, setIsSaving] = useState(false);
 
   useEffect(() => {
     if (game) {
       setMemo(game.memo);
-      setPlayerCount(game.playerCount);
     }
   }, [game]);
 
@@ -28,7 +26,7 @@ export function EditGameModal({ game, onClose, onSave }: EditGameModalProps) {
     e.preventDefault();
     setIsSaving(true);
     try {
-      await onSave(game.id, memo, playerCount);
+      await onSave(game.id, memo);
       onClose();
     } finally {
       setIsSaving(false);
@@ -53,7 +51,7 @@ export function EditGameModal({ game, onClose, onSave }: EditGameModalProps) {
               id="edit-modal-title"
               className="text-base font-bold text-[#2B4865]"
             >
-              メモ・プレイ人数を編集
+              メモを編集
             </h3>
             <p className="mt-0.5 text-xs text-[#6B84A0]">{game.title}</p>
           </div>
@@ -68,24 +66,6 @@ export function EditGameModal({ game, onClose, onSave }: EditGameModalProps) {
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="space-y-1.5">
-            <label
-              htmlFor="edit-player-count"
-              className="flex items-center gap-1.5 text-xs font-semibold text-[#4A6887]"
-            >
-              <Users className="h-3.5 w-3.5 text-[#7CB9F7]" />
-              プレイ人数
-            </label>
-            <input
-              id="edit-player-count"
-              type="text"
-              value={playerCount}
-              onChange={(e) => setPlayerCount(e.target.value)}
-              placeholder="例: 1〜4人"
-              className="h-10 w-full rounded-2xl border border-[#D8E6F6] bg-[#FAFDFE] px-3.5 text-sm text-[#2B4865] placeholder:text-[#96ADC6] focus:border-[#7CB9F7] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#7CB9F7]/25"
-            />
-          </div>
-
           <div className="space-y-1.5">
             <label
               htmlFor="edit-memo"

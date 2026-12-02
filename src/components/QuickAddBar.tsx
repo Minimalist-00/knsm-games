@@ -7,7 +7,6 @@ import {
   Loader2,
   X,
   Link as LinkIcon,
-  Users,
   MessageSquareText,
 } from "lucide-react";
 import {
@@ -47,7 +46,6 @@ export function QuickAddBar({
   const [selectedCandidate, setSelectedCandidate] =
     useState<SteamSearchCandidate | null>(null);
   const [memo, setMemo] = useState("");
-  const [playerCount, setPlayerCount] = useState("");
   const [targetStatus, setTargetStatus] = useState<GameStatus>(activeTab);
 
   const [candidates, setCandidates] = useState<SteamSearchCandidate[]>([]);
@@ -160,13 +158,11 @@ export function QuickAddBar({
             steamAppId: selectedCandidate.appId,
             status: targetStatus,
             memo,
-            playerCount,
           }
         : {
             input: query.trim(),
             status: targetStatus,
             memo,
-            playerCount,
           };
 
       const res = await fetch("/api/games", {
@@ -196,7 +192,6 @@ export function QuickAddBar({
         setQuery("");
         setSelectedCandidate(null);
         setMemo("");
-        setPlayerCount("");
         setCandidates([]);
         setShowDropdown(false);
       }
@@ -426,46 +421,32 @@ export function QuickAddBar({
             </button>
           </div>
 
-          {/* 2行目: メモ・プレイ人数 + モバイル用追加ボタン */}
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+          {/* 2行目: 一言メモ（任意）+ モバイル用追加ボタン */}
+          <div className="flex items-center gap-2">
             <div className="relative flex-1">
               <MessageSquareText className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#8BA4BF]" />
               <input
                 type="text"
                 value={memo}
                 onChange={(e) => setMemo(e.target.value)}
-                placeholder="一言メモ（例：セール来たら買いたい）"
+                placeholder="一言メモ（任意・例：セール来たら買いたい）"
                 aria-label="一言メモ"
                 className="h-9 w-full rounded-xl border border-[#DCE8F6] bg-[#FAFDFE] pl-8 pr-3 text-sm text-[#2B4865] placeholder:text-[#96ADC6] transition focus:border-[#7CB9F7] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#7CB9F7]/25"
               />
             </div>
 
-            <div className="flex gap-2">
-              <div className="relative flex-1 sm:w-44 sm:flex-none">
-                <Users className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#8BA4BF]" />
-                <input
-                  type="text"
-                  value={playerCount}
-                  onChange={(e) => setPlayerCount(e.target.value)}
-                  placeholder="人数（例: 1〜4人）"
-                  aria-label="プレイ人数"
-                  className="h-9 w-full rounded-xl border border-[#DCE8F6] bg-[#FAFDFE] pl-8 pr-3 text-sm text-[#2B4865] placeholder:text-[#96ADC6] transition focus:border-[#7CB9F7] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#7CB9F7]/25"
-                />
-              </div>
-
-              <button
-                type="submit"
-                disabled={!canSubmit}
-                className="inline-flex h-9 shrink-0 items-center justify-center gap-1 rounded-full bg-gradient-to-r from-[#8BC4FC] to-[#6FAEF6] px-5 text-sm font-semibold text-white shadow-[0_4px_12px_-2px_rgba(111,174,246,0.55)] transition hover:from-[#79B9FB] hover:to-[#5EA2F3] active:scale-[0.98] disabled:cursor-not-allowed disabled:from-[#C7DCF2] disabled:to-[#C7DCF2] disabled:shadow-none lg:hidden"
-              >
-                {isSubmitting ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  <Plus className="h-4 w-4" />
-                )}
-                <span>追加</span>
-              </button>
-            </div>
+            <button
+              type="submit"
+              disabled={!canSubmit}
+              className="inline-flex h-9 shrink-0 items-center justify-center gap-1 rounded-full bg-gradient-to-r from-[#8BC4FC] to-[#6FAEF6] px-5 text-sm font-semibold text-white shadow-[0_4px_12px_-2px_rgba(111,174,246,0.55)] transition hover:from-[#79B9FB] hover:to-[#5EA2F3] active:scale-[0.98] disabled:cursor-not-allowed disabled:from-[#C7DCF2] disabled:to-[#C7DCF2] disabled:shadow-none lg:hidden"
+            >
+              {isSubmitting ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Plus className="h-4 w-4" />
+              )}
+              <span>追加</span>
+            </button>
           </div>
         </form>
       </div>

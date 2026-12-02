@@ -14,6 +14,7 @@ export interface SteamGameDetails {
   storeUrl: string;
   genres: string[];
   categories: string[];
+  playerCount: string;
   isFree: boolean;
   priceInitial: number | null;
   priceFinal: number | null;
@@ -118,6 +119,8 @@ interface RawAppDetailsData {
   steam_appid?: number;
   is_free?: boolean;
   header_image?: string;
+  short_description?: string;
+  about_the_game?: string;
   price_overview?: {
     currency?: string;
     initial?: number;
@@ -130,6 +133,72 @@ interface RawAppDetailsData {
     coming_soon?: boolean;
     date?: string;
   };
+}
+
+function normalizeDigits(str: string): string {
+  return str.replace(/[０-９]/g, (s) =>
+    String.fromCharCode(s.charCodeAt(0) - 0xfee0)
+  );
+}
+
+/**
+ * Steam appdetails の説明文とカテゴリからプレイ人数を自動抽出する
+ */
+export function extractPlayerCount(
+  data: RawAppDetailsData,
+  categories: string[]
+): string {
+  const hasSingle = categories.some((c) => c.includes("シングルプレイヤー"));
+  const hasCoop = categories.some((c) => c.includes("協力プレイ"));
+  const hasMulti = categories.some(
+    (c) => c.includes("マルチプレイヤー") || c.includes("PvP")
+  );
+  const hasMmo = categories.some((c) => c.includes("MMO"));
+
+  const texts = [data.short_description, data.about_the_game]
+    .filter((t): t is string => Boolean(t))
+    .map((t) => normalizeDigits(t.replace(/<[^>]+>/g, " ")));
+
+  for (const text of texts) {
+    // 1. レンジ表記: 1〜4人 / 1-6人 / 2~8 players
+    const rangeMatch = text.match(
+      /(?:^|[^\d])(\d{1,2})\s*[〜～\-~–]\s*(\d{1,2})\s*(?:人|名|players?)/i
+    );
+    if (rangeMatch) {
+      const min = Number.parseInt(rangeMatch[1], 10);
+      const max = Number.parseInt(rangeMatch[2], 10);
+      if (min >= 1 && max >= 2 && max <= 64 && min < max) {
+        return `${min}〜${max}人`;
+      }
+    }
+
+    // 2. 最大人数表記: 最大4人 / 4人まで / up to 4 players / 4人協力
+    const maxPatterns = [
+      /最大\s*(\d{1,2})\s*(?:人|名)/,
+      /(?:^|[^\d])(\d{1,2})\s*人まで/,
+      /up\s+to\s+(\d{1,2})\s+players?/i,
+      /(?:^|[^\d])(\d{1,2})\s*人(?:での?)?(?:オンライン)?(?:協力|マルチ|プレイ|co-?op)/i,
+      /(?:^|[^\d])(\d{1,2})\s*-?\s*player\s+(?:online\s+)?(?:co-?op|multiplayer)/i,
+    ];
+
+    for (const pattern of maxPatterns) {
+      const m = text.match(pattern);
+      if (m && m[1]) {
+        const max = Number.parseInt(m[1], 10);
+        if (max >= 2 && max <= 64) {
+          return hasSingle ? `1〜${max}人` : `最大${max}人`;
+        }
+      }
+    }
+  }
+
+  // 説明文から数値が取れなかった場合はカテゴリからフォールバック
+  if (hasMmo) return "MMO";
+  if (hasCoop) return "協力プレイ";
+  if (hasMulti) return "マルチプレイ";
+  if (hasSingle) return "1人";
+
+  return "";
 }
 
 interface RawAppDetailsResponse {
@@ -206,6 +275,7 @@ export async function fetchSteamAppDetails(
   );
 
   const resolvedAppId = d.steam_appid ?? appId;
+  const playerCount = extractPlayerCount(d, categories);
 
   return {
     steamAppId: resolvedAppId,
@@ -216,6 +286,7 @@ export async function fetchSteamAppDetails(
     storeUrl: `https://store.steampowered.com/app/${resolvedAppId}/`,
     genres,
     categories,
+    playerCount,
     isFree,
     priceInitial,
     priceFinal,

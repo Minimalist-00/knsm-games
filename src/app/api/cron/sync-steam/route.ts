@@ -65,6 +65,7 @@ export async function POST(request: NextRequest) {
             headerImage: details.headerImage,
             genres: details.genres,
             categories: details.categories,
+            playerCount: details.playerCount,
             isFree: details.isFree,
             priceInitial: details.priceInitial,
             priceFinal: details.priceFinal,

@@ -140,21 +140,17 @@ export function GamesApp() {
     }
   };
 
-  const handleSaveEdit = async (
-    id: number,
-    memo: string,
-    playerCount: string
-  ) => {
+  const handleSaveEdit = async (id: number, memo: string) => {
     try {
       const res = await fetch(`/api/games/${id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ memo, playerCount }),
+        body: JSON.stringify({ memo }),
       });
       if (!res.ok) throw new Error("Save failed");
       const data = (await res.json()) as { game: GameItem };
       setGames((prev) => prev.map((g) => (g.id === id ? data.game : g)));
-      notify("success", "メモ・プレイ人数を更新しました");
+      notify("success", "メモを更新しました");
     } catch {
       notify("error", "更新に失敗しました");
       throw new Error("Save failed");
