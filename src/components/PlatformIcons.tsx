@@ -38,14 +38,22 @@ export function PlatformIcons({
   if (!supportsWindows && !supportsMac) return null;
 
   return (
-    <span className="inline-flex shrink-0 items-center gap-1 pt-0.5 text-[#8BA4BF]">
+    <span className="ml-1.5 inline-flex items-center gap-1 align-middle text-[#8BA4BF] -translate-y-[1px]">
       {supportsWindows && (
-        <span title="Windows 対応" aria-label="Windows対応">
+        <span
+          title="Windows 対応"
+          aria-label="Windows対応"
+          className="inline-flex items-center"
+        >
           <WindowsLogoIcon className="h-3.5 w-3.5" />
         </span>
       )}
       {supportsMac && (
-        <span title="macOS 対応" aria-label="macOS対応">
+        <span
+          title="macOS 対応"
+          aria-label="macOS対応"
+          className="inline-flex items-center"
+        >
           <AppleLogoIcon className="h-3.5 w-3.5" />
         </span>
       )}

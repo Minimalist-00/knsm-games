@@ -11,11 +11,13 @@ import type {
   ToastMessage,
 } from "@/types/game";
 import { QuickAddBar } from "./QuickAddBar";
-import { FilterBar } from "./FilterBar";
+import { FilterBar, type PlayerCountFilterOption } from "./FilterBar";
 import { GameCard } from "./GameCard";
 import { EditGameModal, DeleteConfirmModal } from "./EditGameModal";
 import { FullPageSkeleton, CardGridSkeleton } from "./SkeletonLoader";
 import { ToastContainer } from "./ToastContainer";
+
+const ALL_MEMBER_IDS = ["member_1", "member_2", "member_3", "member_4"];
 
 export function GamesApp() {
   const [games, setGames] = useState<GameItem[]>([]);
@@ -26,8 +28,11 @@ export function GamesApp() {
   const [activeTab, setActiveTab] = useState<GameStatus>("wishlist");
   const [onlyFavorite, setOnlyFavorite] = useState(false);
   const [onlyDiscount, setOnlyDiscount] = useState(false);
-  const [selectedMemberIds, setSelectedMemberIds] = useState<string[]>([]);
-  const [minPlayersFilter, setMinPlayersFilter] = useState<number | null>(null);
+  const [activeFilterMemberIds, setActiveFilterMemberIds] = useState<string[]>([
+    ...ALL_MEMBER_IDS,
+  ]);
+  const [minPlayersFilter, setMinPlayersFilter] =
+    useState<PlayerCountFilterOption>(null);
   const [osFilter, setOsFilter] = useState<OsFilterOption>("all");
   const [showComingSoon, setShowComingSoon] = useState(false);
   const [sortBy, setSortBy] = useState<SortOption>("newest");
@@ -161,55 +166,22 @@ export function GamesApp() {
     }
   };
 
-  const handleToggleMember = async (game: GameItem, memberId: string) => {
-    const current = game.memberIds ?? [
-      "member_1",
-      "member_2",
-      "member_3",
-      "member_4",
-    ];
-    const nextMemberIds = current.includes(memberId)
-      ? current.filter((id) => id !== memberId)
-      : [...current, memberId];
-
-    setGames((prev) =>
-      prev.map((g) =>
-        g.id === game.id ? { ...g, memberIds: nextMemberIds } : g
-      )
-    );
-
-    try {
-      const res = await fetch(`/api/games/${game.id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ memberIds: nextMemberIds }),
-      });
-      if (!res.ok) throw new Error("Update failed");
-      const data = (await res.json()) as { game: GameItem };
-      setGames((prev) => prev.map((g) => (g.id === game.id ? data.game : g)));
-    } catch {
-      setGames((prev) =>
-        prev.map((g) => (g.id === game.id ? { ...g, memberIds: current } : g))
-      );
-      notify("error", "参加メンバーの更新に失敗しました");
-    }
-  };
-
   const handleSaveEdit = async (
     id: number,
     memo: string,
-    maxPlayers: number | null
+    maxPlayers: number | null,
+    memberIds: string[]
   ) => {
     try {
       const res = await fetch(`/api/games/${id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ memo, maxPlayers }),
+        body: JSON.stringify({ memo, maxPlayers, memberIds }),
       });
       if (!res.ok) throw new Error("Save failed");
       const data = (await res.json()) as { game: GameItem };
       setGames((prev) => prev.map((g) => (g.id === id ? data.game : g)));
-      notify("success", "メモ・最大人数を更新しました");
+      notify("success", "ゲーム情報を更新しました");
     } catch {
       notify("error", "更新に失敗しました");
       throw new Error("Save failed");
@@ -231,11 +203,14 @@ export function GamesApp() {
   };
 
   const handleToggleMemberFilter = (memberId: string) => {
-    setSelectedMemberIds((prev) =>
-      prev.includes(memberId)
-        ? prev.filter((id) => id !== memberId)
-        : [...prev, memberId]
-    );
+    setActiveFilterMemberIds((prev) => {
+      if (prev.includes(memberId)) {
+        const next = prev.filter((id) => id !== memberId);
+        // 4人全員OFFになろうとしたら全員ON（リセット）に戻す
+        return next.length === 0 ? [...ALL_MEMBER_IDS] : next;
+      }
+      return [...prev, memberId];
+    });
   };
 
   const wishlistCount = useMemo(
@@ -271,17 +246,15 @@ export function GamesApp() {
     const result = tabGames.filter((g) => {
       if (onlyFavorite && !g.isFavorite) return false;
       if (onlyDiscount && (g.comingSoon || g.discountPercent <= 0)) return false;
-      if (selectedMemberIds.length > 0) {
-        const gameMembers = g.memberIds ?? [
-          "member_1",
-          "member_2",
-          "member_3",
-          "member_4",
-        ];
-        const matchesAllMembers = selectedMemberIds.every((mid) =>
-          gameMembers.includes(mid)
-        );
-        if (!matchesAllMembers) return false;
+      const isMemberFiltering =
+        activeFilterMemberIds.length > 0 &&
+        activeFilterMemberIds.length < ALL_MEMBER_IDS.length;
+      if (isMemberFiltering) {
+        const gameMemberSet = new Set(g.memberIds ?? ALL_MEMBER_IDS);
+        const matchesExactMembers =
+          gameMemberSet.size === activeFilterMemberIds.length &&
+          activeFilterMemberIds.every((mid) => gameMemberSet.has(mid));
+        if (!matchesExactMembers) return false;
       }
       if (minPlayersFilter !== null) {
         if (g.maxPlayers === null || g.maxPlayers < minPlayersFilter) {
@@ -331,16 +304,20 @@ export function GamesApp() {
     tabGames,
     onlyFavorite,
     onlyDiscount,
-    selectedMemberIds,
+    activeFilterMemberIds,
     minPlayersFilter,
     osFilter,
     sortBy,
   ]);
 
+  const isMemberFiltering =
+    activeFilterMemberIds.length > 0 &&
+    activeFilterMemberIds.length < ALL_MEMBER_IDS.length;
+
   const hasActiveFilters =
     onlyFavorite ||
     onlyDiscount ||
-    selectedMemberIds.length > 0 ||
+    isMemberFiltering ||
     minPlayersFilter !== null ||
     osFilter !== "all";
 
@@ -349,6 +326,7 @@ export function GamesApp() {
       {/* 常時表示クイック追加バー */}
       <QuickAddBar
         activeTab={activeTab}
+        members={members}
         onGameAdded={handleGameAdded}
         onNotify={notify}
       />
@@ -371,9 +349,11 @@ export function GamesApp() {
               sortBy={sortBy}
               onSortChange={setSortBy}
               members={members}
-              selectedMemberIds={selectedMemberIds}
+              activeFilterMemberIds={activeFilterMemberIds}
               onToggleMemberFilter={handleToggleMemberFilter}
-              onClearMemberFilter={() => setSelectedMemberIds([])}
+              onResetMemberFilter={() =>
+                setActiveFilterMemberIds([...ALL_MEMBER_IDS])
+              }
               minPlayersFilter={minPlayersFilter}
               onChangeMinPlayers={setMinPlayersFilter}
               osFilter={osFilter}
@@ -400,7 +380,7 @@ export function GamesApp() {
                     onClick={() => {
                       setOnlyFavorite(false);
                       setOnlyDiscount(false);
-                      setSelectedMemberIds([]);
+                      setActiveFilterMemberIds([...ALL_MEMBER_IDS]);
                       setMinPlayersFilter(null);
                       setOsFilter("all");
                     }}
@@ -420,7 +400,6 @@ export function GamesApp() {
                     members={members}
                     onToggleFavorite={handleToggleFavorite}
                     onToggleStatus={handleToggleStatus}
-                    onToggleMember={handleToggleMember}
                     onEdit={setEditingGame}
                     onDelete={setDeletingGame}
                   />
@@ -433,6 +412,7 @@ export function GamesApp() {
 
       <EditGameModal
         game={editingGame}
+        members={members}
         onClose={() => setEditingGame(null)}
         onSave={handleSaveEdit}
       />

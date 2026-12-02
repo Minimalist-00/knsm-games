@@ -15,11 +15,16 @@ import {
   formatJpy,
   type GameItem,
   type GameStatus,
+  type MemberProfile,
   type SteamSearchCandidate,
 } from "@/types/game";
+import { MemberAvatar } from "./MemberAvatar";
+
+const ALL_MEMBER_IDS = ["member_1", "member_2", "member_3", "member_4"];
 
 interface QuickAddBarProps {
   activeTab: GameStatus;
+  members: MemberProfile[];
   onGameAdded: (game: GameItem) => void;
   onNotify: (type: "success" | "error" | "info", message: string) => void;
 }
@@ -41,6 +46,7 @@ function extractAppIdClient(input: string): number | null {
 
 export function QuickAddBar({
   activeTab,
+  members,
   onGameAdded,
   onNotify,
 }: QuickAddBarProps) {
@@ -49,6 +55,9 @@ export function QuickAddBar({
     useState<SteamSearchCandidate | null>(null);
   const [memo, setMemo] = useState("");
   const [maxPlayers, setMaxPlayers] = useState<number | null>(null);
+  const [selectedMemberIds, setSelectedMemberIds] = useState<string[]>([
+    ...ALL_MEMBER_IDS,
+  ]);
   const [targetStatus, setTargetStatus] = useState<GameStatus>(activeTab);
 
   const [candidates, setCandidates] = useState<SteamSearchCandidate[]>([]);
@@ -137,6 +146,17 @@ export function QuickAddBar({
     setShowDropdown(false);
   };
 
+  const handleToggleMember = (memberId: string) => {
+    setSelectedMemberIds((prev) => {
+      if (prev.includes(memberId)) {
+        // 全員OFFは避け、最後の1人ならそのまま残す
+        if (prev.length <= 1) return prev;
+        return prev.filter((id) => id !== memberId);
+      }
+      return [...prev, memberId];
+    });
+  };
+
   const canSubmit = Boolean(selectedCandidate || detectedAppId) && !isSubmitting;
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -161,12 +181,14 @@ export function QuickAddBar({
             steamAppId: selectedCandidate.appId,
             status: targetStatus,
             memo,
+            memberIds: selectedMemberIds,
             ...(maxPlayers !== null ? { maxPlayers } : {}),
           }
         : {
             input: query.trim(),
             status: targetStatus,
             memo,
+            memberIds: selectedMemberIds,
             ...(maxPlayers !== null ? { maxPlayers } : {}),
           };
 
@@ -198,6 +220,7 @@ export function QuickAddBar({
         setSelectedCandidate(null);
         setMemo("");
         setMaxPlayers(null);
+        setSelectedMemberIds([...ALL_MEMBER_IDS]);
         setCandidates([]);
         setShowDropdown(false);
       }
@@ -430,9 +453,9 @@ export function QuickAddBar({
             </button>
           </div>
 
-          {/* 2行目: 一言メモ（任意）+ 最大人数ステッパー + モバイル用追加ボタン */}
-          <div className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
-            <div className="relative min-w-0 flex-1">
+          {/* 2行目: 一言メモ（任意）+ 参加メンバー選択 + 最大人数ステッパー + モバイル用追加ボタン */}
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative min-w-[140px] flex-1">
               <MessageSquareText className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#8BA4BF]" />
               <input
                 type="text"
@@ -443,6 +466,29 @@ export function QuickAddBar({
                 className="h-9 w-full rounded-xl border border-[#DCE8F6] bg-[#FAFDFE] pl-8 pr-3 text-sm text-[#2B4865] placeholder:text-[#96ADC6] transition focus:border-[#7CB9F7] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#7CB9F7]/25"
               />
             </div>
+
+            {/* 参加メンバー選択（初期4人全員ON、クリックでOFF/ON） */}
+            {members.length > 0 && (
+              <div
+                data-testid="quick-add-members"
+                className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl border border-[#DCE8F6] bg-[#FAFDFE] px-2"
+                aria-label="追加時の参加メンバー選択"
+              >
+                {members.map((member) => {
+                  const active = selectedMemberIds.includes(member.id);
+                  return (
+                    <MemberAvatar
+                      key={member.id}
+                      member={member}
+                      size="sm"
+                      active={active}
+                      onClick={() => handleToggleMember(member.id)}
+                      title={`${member.name}: ${active ? "参加ON" : "参加OFF"}`}
+                    />
+                  );
+                })}
+              </div>
+            )}
 
             {/* 最大プレイ人数ステッパー */}
             <div

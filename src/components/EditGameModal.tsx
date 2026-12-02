@@ -10,37 +10,55 @@ import {
   Minus,
   Plus,
 } from "lucide-react";
-import type { GameItem } from "@/types/game";
+import type { GameItem, MemberProfile } from "@/types/game";
+import { MemberAvatar } from "./MemberAvatar";
+
+const ALL_MEMBER_IDS = ["member_1", "member_2", "member_3", "member_4"];
 
 interface EditGameModalProps {
   game: GameItem | null;
+  members: MemberProfile[];
   onClose: () => void;
   onSave: (
     id: number,
     memo: string,
-    maxPlayers: number | null
+    maxPlayers: number | null,
+    memberIds: string[]
   ) => Promise<void>;
 }
 
-export function EditGameModal({ game, onClose, onSave }: EditGameModalProps) {
+export function EditGameModal({
+  game,
+  members,
+  onClose,
+  onSave,
+}: EditGameModalProps) {
   const [memo, setMemo] = useState("");
   const [maxPlayers, setMaxPlayers] = useState<number | null>(null);
+  const [memberIds, setMemberIds] = useState<string[]>([...ALL_MEMBER_IDS]);
   const [isSaving, setIsSaving] = useState(false);
 
   useEffect(() => {
     if (game) {
       setMemo(game.memo);
       setMaxPlayers(game.maxPlayers ?? null);
+      setMemberIds(game.memberIds ?? [...ALL_MEMBER_IDS]);
     }
   }, [game]);
 
   if (!game) return null;
 
+  const toggleMember = (id: string) => {
+    setMemberIds((prev) =>
+      prev.includes(id) ? prev.filter((m) => m !== id) : [...prev, id]
+    );
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsSaving(true);
     try {
-      await onSave(game.id, memo, maxPlayers);
+      await onSave(game.id, memo, maxPlayers, memberIds);
       onClose();
     } finally {
       setIsSaving(false);
@@ -65,7 +83,7 @@ export function EditGameModal({ game, onClose, onSave }: EditGameModalProps) {
               id="edit-modal-title"
               className="text-base font-bold text-[#2B4865]"
             >
-              メモ・最大人数を編集
+              ゲーム情報を編集
             </h3>
             <p className="mt-0.5 text-xs text-[#6B84A0]">{game.title}</p>
           </div>
@@ -80,6 +98,54 @@ export function EditGameModal({ game, onClose, onSave }: EditGameModalProps) {
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">
+          {/* 参加メンバー */}
+          {members.length > 0 && (
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between">
+                <span className="flex items-center gap-1.5 text-xs font-semibold text-[#4A6887]">
+                  <Users className="h-3.5 w-3.5 text-[#7CB9F7]" />
+                  参加メンバー
+                </span>
+                {memberIds.length < ALL_MEMBER_IDS.length && (
+                  <button
+                    type="button"
+                    onClick={() => setMemberIds([...ALL_MEMBER_IDS])}
+                    className="text-[11px] font-medium text-[#4A89D1] hover:text-[#2B5D95]"
+                  >
+                    全員ONにする
+                  </button>
+                )}
+              </div>
+              <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-[#D8E6F6] bg-[#FAFDFE] p-2.5">
+                {members.map((member) => {
+                  const active = memberIds.includes(member.id);
+                  return (
+                    <button
+                      key={member.id}
+                      type="button"
+                      onClick={() => toggleMember(member.id)}
+                      aria-pressed={active}
+                      className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-1 text-xs font-medium transition ${
+                        active
+                          ? "border-[#8EC5FC] bg-[#EAF3FE] text-[#2B4865]"
+                          : "border-[#E2ECF7] bg-white text-[#90A6BF]"
+                      }`}
+                    >
+                      <MemberAvatar
+                        member={member}
+                        size="xs"
+                        active={active}
+                        readOnly
+                      />
+                      <span>{member.name}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* 最大プレイ人数 */}
           <div className="space-y-1.5">
             <label className="flex items-center gap-1.5 text-xs font-semibold text-[#4A6887]">
               <Users className="h-3.5 w-3.5 text-[#7CB9F7]" />
@@ -129,6 +195,7 @@ export function EditGameModal({ game, onClose, onSave }: EditGameModalProps) {
             </div>
           </div>
 
+          {/* 一言メモ */}
           <div className="space-y-1.5">
             <label
               htmlFor="edit-memo"

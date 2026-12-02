@@ -15,22 +15,22 @@ export const MEMBERS: MemberConfig[] = [
   {
     id: "member_1",
     url: "https://steamcommunity.com/id/kei010101/",
-    fallbackName: "M1",
+    fallbackName: "けい",
   },
   {
     id: "member_2",
     url: "https://steamcommunity.com/profiles/76561199181735276",
-    fallbackName: "M2",
+    fallbackName: "せろり",
   },
   {
     id: "member_3",
     url: "https://steamcommunity.com/profiles/76561199023367729",
-    fallbackName: "M3",
+    fallbackName: "のりすけ",
   },
   {
     id: "member_4",
     url: "https://steamcommunity.com/profiles/76561198181251043",
-    fallbackName: "M4",
+    fallbackName: "まつしろ",
   },
 ];
 
@@ -97,7 +97,7 @@ async function fetchSingleMember(member: MemberConfig): Promise<MemberProfile> {
       if (avatarUrl) {
         return {
           id: member.id,
-          name: steamName || member.fallbackName,
+          name: member.fallbackName,
           avatarUrl,
           profileUrl: member.url,
         };
@@ -107,7 +107,7 @@ async function fetchSingleMember(member: MemberConfig): Promise<MemberProfile> {
     console.warn(`[members] XML fetch failed for ${member.id}:`, err);
   }
 
-  // 2. HTML フォールバック (og:image / og:title)
+  // 2. HTML フォールバック (og:image)
   try {
     const htmlRes = await fetch(baseUrl, {
       headers: FETCH_HEADERS,
@@ -117,15 +117,11 @@ async function fetchSingleMember(member: MemberConfig): Promise<MemberProfile> {
     if (htmlRes.ok) {
       const html = await htmlRes.text();
       const ogImage = extractMetaContent(html, "og:image");
-      const ogTitle = extractMetaContent(html, "og:title");
-      const cleanName = ogTitle
-        ?.replace(/^Steam Community\s*::\s*/i, "")
-        .trim();
 
       if (ogImage) {
         return {
           id: member.id,
-          name: cleanName || member.fallbackName,
+          name: member.fallbackName,
           avatarUrl: ogImage,
           profileUrl: member.url,
         };

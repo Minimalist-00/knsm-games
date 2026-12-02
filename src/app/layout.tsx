@@ -12,10 +12,10 @@ const mPlus = M_PLUS_1p({
 export const metadata: Metadata = {
   metadataBase: new URL("https://knsm-nextplay.vercel.app"),
   title: "KNSM NextPlay",
-  description: "KNSM メンバー用 Steam ゲーム共有・管理アプリ",
+  description: "やりたいゲーム貼っていくぞおおおおおお",
   openGraph: {
     title: "KNSM NextPlay",
-    description: "KNSM メンバー用 Steam ゲーム共有・管理アプリ",
+    description: "やりたいゲーム貼っていくぞおおおおおお",
     url: "https://knsm-nextplay.vercel.app",
     siteName: "KNSM NextPlay",
     locale: "ja_JP",
@@ -32,7 +32,7 @@ export const metadata: Metadata = {
   twitter: {
     card: "summary_large_image",
     title: "KNSM NextPlay",
-    description: "KNSM メンバー用 Steam ゲーム共有・管理アプリ",
+    description: "やりたいゲーム貼っていくぞおおおおおお",
     images: ["/og-image.png"],
   },
   robots: {

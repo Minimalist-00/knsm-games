@@ -10,8 +10,6 @@ import {
   X,
   CheckCircle2,
   Bookmark,
-  Minus,
-  Plus,
   Users,
   Clock,
   SlidersHorizontal,
@@ -25,6 +23,16 @@ import type {
 import { MemberAvatar } from "./MemberAvatar";
 import { AppleLogoIcon, WindowsLogoIcon } from "./PlatformIcons";
 
+export type PlayerCountFilterOption = null | 2 | 3 | 4;
+
+const PLAYER_FILTER_CHOICES: Array<{ value: 2 | 3 | 4; label: string }> = [
+  { value: 2, label: "2人〜4人" },
+  { value: 3, label: "3人〜4人" },
+  { value: 4, label: "4人" },
+];
+
+const ALL_MEMBER_IDS = ["member_1", "member_2", "member_3", "member_4"];
+
 interface FilterBarProps {
   activeTab: GameStatus;
   onTabChange: (tab: GameStatus) => void;
@@ -37,11 +45,11 @@ interface FilterBarProps {
   sortBy: SortOption;
   onSortChange: (sort: SortOption) => void;
   members: MemberProfile[];
-  selectedMemberIds: string[];
+  activeFilterMemberIds: string[];
   onToggleMemberFilter: (memberId: string) => void;
-  onClearMemberFilter: () => void;
-  minPlayersFilter: number | null;
-  onChangeMinPlayers: (value: number | null) => void;
+  onResetMemberFilter: () => void;
+  minPlayersFilter: PlayerCountFilterOption;
+  onChangeMinPlayers: (value: PlayerCountFilterOption) => void;
   osFilter: OsFilterOption;
   onChangeOsFilter: (value: OsFilterOption) => void;
   showComingSoon: boolean;
@@ -61,9 +69,9 @@ export function FilterBar({
   sortBy,
   onSortChange,
   members,
-  selectedMemberIds,
+  activeFilterMemberIds,
   onToggleMemberFilter,
-  onClearMemberFilter,
+  onResetMemberFilter,
   minPlayersFilter,
   onChangeMinPlayers,
   osFilter,
@@ -74,8 +82,12 @@ export function FilterBar({
 }: FilterBarProps) {
   const [isFilterPanelOpen, setIsFilterPanelOpen] = useState(false);
 
+  const isMemberFiltering =
+    activeFilterMemberIds.length > 0 &&
+    activeFilterMemberIds.length < ALL_MEMBER_IDS.length;
+
   const activeAdvancedFilterCount =
-    (selectedMemberIds.length > 0 ? 1 : 0) +
+    (isMemberFiltering ? 1 : 0) +
     (minPlayersFilter !== null ? 1 : 0) +
     (osFilter !== "all" ? 1 : 0) +
     (activeTab === "wishlist" && showComingSoon ? 1 : 0);
@@ -179,7 +191,7 @@ export function FilterBar({
             <span className="hidden sm:inline">割引中</span>
           </button>
 
-          {/* 絞り込みパネル開閉ボタン（メンバー・人数・発売前を格納） */}
+          {/* 絞り込みパネル開閉ボタン（メンバー・人数・OS・発売前を格納） */}
           <button
             type="button"
             onClick={() => setIsFilterPanelOpen((prev) => !prev)}
@@ -222,11 +234,12 @@ export function FilterBar({
         </div>
       </div>
 
-      {/* 開閉式 絞り込みパネル（メンバー・最大人数・発売前） */}
+      {/* 開閉式 絞り込みパネル（メンバー・人数3択・OS・発売前） */}
       {isFilterPanelOpen && (
         <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-[#E2ECF7] bg-white px-3.5 py-2.5 shadow-[0_6px_20px_-6px_rgba(120,165,215,0.16)]">
-          {/* メンバーアバター絞り込み */}
+          {/* メンバーアバター絞り込み（初期全員ON・クリックでOFF） */}
           <div
+            data-testid="filter-members"
             className="flex items-center gap-2"
             aria-label="参加メンバーで絞り込み"
           >
@@ -235,102 +248,64 @@ export function FilterBar({
             </span>
             <div className="flex items-center gap-1.5">
               {members.map((member) => {
-                const isSelected = selectedMemberIds.includes(member.id);
-                const isAnySelected = selectedMemberIds.length > 0;
+                const isOn = activeFilterMemberIds.includes(member.id);
                 return (
                   <MemberAvatar
                     key={member.id}
                     member={member}
                     size="md"
-                    active={isAnySelected ? isSelected : true}
+                    active={isOn}
                     onClick={() => onToggleMemberFilter(member.id)}
-                    title={`${member.name} で絞り込み${
-                      isSelected ? "（選択中）" : ""
-                    }`}
+                    title={`${member.name}: ${isOn ? "ON（クリックで除外）" : "OFF（除外中）"}`}
                   />
                 );
               })}
             </div>
-            {selectedMemberIds.length > 0 && (
+            {isMemberFiltering && (
               <button
                 type="button"
-                onClick={onClearMemberFilter}
+                onClick={onResetMemberFilter}
                 className="inline-flex items-center gap-0.5 rounded-full bg-[#EFF5FC] px-2 py-0.5 text-[11px] font-medium text-[#4A77A8] hover:bg-[#DCEBFC]"
-                aria-label="メンバー絞り込みを解除"
+                aria-label="メンバーを全員ONに戻す"
               >
                 <X className="h-3 w-3" />
-                <span>解除</span>
+                <span>全員ON</span>
               </button>
             )}
           </div>
 
-          {/* 最大プレイ人数 −/+ ステッパー + 発売前トグル */}
+          {/* プレイ人数3択 + OS絞り込み + 発売前トグル */}
           <div className="flex flex-wrap items-center gap-2">
+            {/* プレイ人数 3択チップ（再クリックで解除） */}
             <div
-              className="flex items-center gap-1"
-              aria-label="最大プレイ人数で絞り込み"
+              className="inline-flex h-8 items-center gap-0.5 rounded-full border border-[#DCE8F6] bg-[#FAFDFE] p-0.5"
+              role="group"
+              aria-label="プレイ人数で絞り込み"
             >
-              <div
-                className={`inline-flex h-8 items-center rounded-full border px-1 transition ${
-                  minPlayersFilter !== null
-                    ? "border-[#8EC5FC] bg-[#EAF3FE]"
-                    : "border-[#DCE8F6] bg-[#FAFDFE]"
-                }`}
-              >
-                <Users className="ml-1.5 mr-1 h-3.5 w-3.5 text-[#6B9AD0]" />
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (minPlayersFilter === null) return;
-                    if (minPlayersFilter <= 2) {
-                      onChangeMinPlayers(null);
-                    } else {
-                      onChangeMinPlayers(minPlayersFilter - 1);
+              <Users className="ml-2 mr-1 h-3.5 w-3.5 text-[#6B9AD0]" />
+              {PLAYER_FILTER_CHOICES.map((choice) => {
+                const active = minPlayersFilter === choice.value;
+                return (
+                  <button
+                    key={choice.value}
+                    type="button"
+                    onClick={() =>
+                      onChangeMinPlayers(active ? null : choice.value)
                     }
-                  }}
-                  disabled={minPlayersFilter === null}
-                  aria-label="絞り込み人数を減らす"
-                  className="flex h-6 w-6 items-center justify-center rounded-full text-[#4A6887] transition hover:bg-white hover:text-[#2B4865] disabled:opacity-30"
-                >
-                  <Minus className="h-3.5 w-3.5" />
-                </button>
-                <span
-                  data-testid="player-filter-label"
-                  className="min-w-[82px] px-1 text-center text-xs font-semibold text-[#2B4865]"
-                >
-                  {minPlayersFilter === null
-                    ? "人数: 指定なし"
-                    : `${minPlayersFilter}人以上`}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (minPlayersFilter === null) {
-                      onChangeMinPlayers(2);
-                    } else if (minPlayersFilter < 16) {
-                      onChangeMinPlayers(minPlayersFilter + 1);
-                    }
-                  }}
-                  disabled={minPlayersFilter !== null && minPlayersFilter >= 16}
-                  aria-label="絞り込み人数を増やす"
-                  className="flex h-6 w-6 items-center justify-center rounded-full text-[#4A6887] transition hover:bg-white hover:text-[#2B4865] disabled:opacity-30"
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                </button>
-              </div>
-              {minPlayersFilter !== null && (
-                <button
-                  type="button"
-                  onClick={() => onChangeMinPlayers(null)}
-                  aria-label="人数絞り込みをリセット"
-                  className="flex h-6 w-6 items-center justify-center rounded-full bg-[#EFF5FC] text-[#4A77A8] hover:bg-[#DCEBFC]"
-                >
-                  <X className="h-3 w-3" />
-                </button>
-              )}
+                    aria-pressed={active}
+                    className={`whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-medium transition ${
+                      active
+                        ? "bg-[#7CB9F7] text-white shadow-2xs"
+                        : "text-[#5B7896] hover:text-[#2B4865]"
+                    }`}
+                  >
+                    {choice.label}
+                  </button>
+                );
+              })}
             </div>
 
-            {/* OS 絞り込み（すべて / Mac対応 / Winのみ） */}
+            {/* OS 絞り込み（全OS / Mac対応 / Winのみ） */}
             <div
               className="inline-flex h-8 items-center rounded-full border border-[#DCE8F6] bg-[#FAFDFE] p-0.5"
               role="group"

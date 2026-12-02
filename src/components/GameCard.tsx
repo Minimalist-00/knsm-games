@@ -17,12 +17,13 @@ import { formatJpy, type GameItem, type MemberProfile } from "@/types/game";
 import { MemberAvatar } from "./MemberAvatar";
 import { PlatformIcons } from "./PlatformIcons";
 
+const ALL_MEMBER_IDS = ["member_1", "member_2", "member_3", "member_4"];
+
 interface GameCardProps {
   game: GameItem;
   members: MemberProfile[];
   onToggleFavorite: (game: GameItem) => void;
   onToggleStatus: (game: GameItem) => void;
-  onToggleMember: (game: GameItem, memberId: string) => void;
   onEdit: (game: GameItem) => void;
   onDelete: (game: GameItem) => void;
 }
@@ -32,7 +33,6 @@ export function GameCard({
   members,
   onToggleFavorite,
   onToggleStatus,
-  onToggleMember,
   onEdit,
   onDelete,
 }: GameCardProps) {
@@ -71,6 +71,16 @@ export function GameCard({
     game.discountPercent > 0 &&
     game.priceInitial !== null &&
     game.priceFinal !== null;
+
+  const activeMemberIds = game.memberIds ?? ALL_MEMBER_IDS;
+  const activeMembers = members.filter((m) => activeMemberIds.includes(m.id));
+  const isAllMembersActive =
+    members.length > 0 &&
+    ALL_MEMBER_IDS.every((id) => activeMemberIds.includes(id));
+
+  // 「やりたい」は 4人全員ON のとき非表示、1〜3人(例外)のみ表示。「プレイ済み」は全員ON含めて表示。
+  const shouldShowMembers =
+    activeMembers.length > 0 && (isPlayed || !isAllMembersActive);
 
   return (
     <article
@@ -143,18 +153,16 @@ export function GameCard({
 
       {/* 中段 & 下段 */}
       <div className="flex flex-1 flex-col gap-2 px-2.5 pb-2.5 pt-2 sm:gap-2 sm:px-3.5 sm:pb-3.5 sm:pt-2.5">
-        {/* タイトル + OSアイコン + 右上「…」メニュー & 価格/発売日 */}
+        {/* タイトル + OSアイコン（インライン中央揃え）+ 右上「…」メニュー */}
         <div className="space-y-1">
           <div className="flex items-start justify-between gap-1">
-            <div className="flex min-w-0 flex-1 items-start gap-1.5">
-              <h2 className="line-clamp-2 text-[13px] font-bold leading-snug text-[#2B4865] sm:text-[15px]">
-                {game.title}
-              </h2>
+            <h2 className="line-clamp-2 flex-1 text-[13px] font-bold leading-snug text-[#2B4865] sm:text-[15px]">
+              <span>{game.title}</span>
               <PlatformIcons
                 supportsWindows={game.supportsWindows}
                 supportsMac={game.supportsMac}
               />
-            </div>
+            </h2>
 
             {/* 右上「…」アクションメニュー */}
             <div ref={menuRef} className="relative shrink-0">
@@ -210,7 +218,7 @@ export function GameCard({
                     className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-medium text-[#2B4865] transition hover:bg-[#F2F7FE]"
                   >
                     <Pencil className="h-3.5 w-3.5 shrink-0 text-[#7A92AD]" />
-                    <span>メモを編集</span>
+                    <span>編集（メモ・人数・メンバー）</span>
                   </button>
 
                   <div className="my-1 border-t border-[#EDF3FA]" />
@@ -277,7 +285,7 @@ export function GameCard({
           )}
         </div>
 
-        {/* 一言メモ (タップでそのまま編集可) */}
+        {/* 一言メモ (タップで編集モーダルを開く) */}
         <button
           type="button"
           onClick={() => onEdit(game)}
@@ -303,32 +311,23 @@ export function GameCard({
           )}
         </button>
 
-        {/* 参加メンバーアバター（プレイ済みのみ表示、ワンタップON/OFF切替） */}
-        {isPlayed && members.length > 0 && (
+        {/* 参加メンバー表示（読み取り専用：やりたいは4人未満の例外のみ、プレイ済みは常に表示） */}
+        {shouldShowMembers && (
           <div
-            className="hidden items-center gap-1.5 pt-0.5 sm:flex"
+            data-testid={`card-members-${game.steamAppId}`}
+            className="flex items-center gap-1.5 pt-0.5"
             aria-label={`${game.title}の参加メンバー`}
           >
-            {members.map((member) => {
-              const active = (
-                game.memberIds ?? [
-                  "member_1",
-                  "member_2",
-                  "member_3",
-                  "member_4",
-                ]
-              ).includes(member.id);
-              return (
-                <MemberAvatar
-                  key={member.id}
-                  member={member}
-                  size="sm"
-                  active={active}
-                  onClick={() => onToggleMember(game, member.id)}
-                  title={`${member.name}: ${active ? "参加ON" : "参加OFF"}`}
-                />
-              );
-            })}
+            {activeMembers.map((member) => (
+              <MemberAvatar
+                key={member.id}
+                member={member}
+                size="sm"
+                active
+                readOnly
+                title={member.name}
+              />
+            ))}
           </div>
         )}
       </div>
