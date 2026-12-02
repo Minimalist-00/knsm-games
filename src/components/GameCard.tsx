@@ -175,7 +175,7 @@ export function GameCard({
               {menuOpen && (
                 <div
                   role="menu"
-                  className="absolute right-0 top-full z-30 mt-1 w-44 overflow-hidden rounded-2xl border border-[#DCE8F6] bg-white p-1.5 shadow-[0_12px_32px_-6px_rgba(70,115,170,0.28)]"
+                  className="absolute right-0 top-full z-30 mt-1 w-40 overflow-hidden rounded-2xl border border-[#DCE8F6] bg-white p-1.5 shadow-[0_12px_32px_-6px_rgba(70,115,170,0.28)] sm:w-44"
                 >
                   <button
                     type="button"
