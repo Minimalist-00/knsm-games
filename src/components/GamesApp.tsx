@@ -257,8 +257,11 @@ export function GamesApp() {
         if (!matchesExactMembers) return false;
       }
       if (minPlayersFilter !== null) {
-        if (g.maxPlayers === null || g.maxPlayers < minPlayersFilter) {
-          return false;
+        if (g.maxPlayers === null) return false;
+        if (minPlayersFilter === 4) {
+          if (g.maxPlayers < 4) return false;
+        } else {
+          if (g.maxPlayers !== minPlayersFilter) return false;
         }
       }
       if (osFilter === "mac" && !g.supportsMac) {

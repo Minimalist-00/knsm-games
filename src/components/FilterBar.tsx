@@ -26,8 +26,8 @@ import { AppleLogoIcon, WindowsLogoIcon } from "./PlatformIcons";
 export type PlayerCountFilterOption = null | 2 | 3 | 4;
 
 const PLAYER_FILTER_CHOICES: Array<{ value: 2 | 3 | 4; label: string }> = [
-  { value: 2, label: "2人〜4人" },
-  { value: 3, label: "3人〜4人" },
+  { value: 2, label: "2人" },
+  { value: 3, label: "3人" },
   { value: 4, label: "4人" },
 ];
 
