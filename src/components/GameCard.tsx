@@ -17,16 +17,6 @@ import { formatJpy, type GameItem, type MemberProfile } from "@/types/game";
 import { MemberAvatar } from "./MemberAvatar";
 import { PlatformIcons } from "./PlatformIcons";
 
-const EXCLUDED_GENRES = new Set([
-  "インディー",
-  "シングルプレイヤー",
-  "マルチプレイヤー",
-  "MMO",
-  "協力プレイ",
-  "オンライン協力プレイ",
-  "無料プレイ",
-]);
-
 interface GameCardProps {
   game: GameItem;
   members: MemberProfile[];
@@ -74,13 +64,6 @@ export function GameCard({
 
   const isPlayed = game.status === "played";
 
-  // ジャンルのみ表示（不要なラベルは除外、プレイ済みでは非表示）
-  const displayTags = isPlayed
-    ? []
-    : (game.genres ?? [])
-        .filter((g) => !EXCLUDED_GENRES.has(g))
-        .slice(0, 4);
-
   const hasDiscount =
     !isPlayed &&
     !game.comingSoon &&
@@ -96,8 +79,8 @@ export function GameCard({
         menuOpen ? "z-20" : "z-0"
       }`}
     >
-      {/* 上部: サムネイル (クリックでSteamストアを新規タブで開く) */}
-      <div className="relative aspect-video w-full overflow-hidden rounded-t-2xl bg-[#EAF1FA] sm:aspect-[460/215] sm:rounded-t-3xl">
+      {/* 上部: サムネイル (16:9、クリックでSteamストアを新規タブで開く) */}
+      <div className="relative aspect-video w-full overflow-hidden rounded-t-2xl bg-[#EAF1FA] sm:rounded-t-3xl">
         <a
           href={game.storeUrl}
           target="_blank"
@@ -320,22 +303,8 @@ export function GameCard({
           )}
         </button>
 
-        {/* ジャンルチップ: スマホでは非表示、PC/タブレットで表示（プレイ済みでは非表示） */}
-        {displayTags.length > 0 && (
-          <div className="hidden flex-wrap gap-1.5 sm:flex">
-            {displayTags.map((tag) => (
-              <span
-                key={tag}
-                className="inline-flex rounded-full border border-[#DCE8F6] bg-white px-2.5 py-0.5 text-[11px] font-medium text-[#567494]"
-              >
-                #{tag}
-              </span>
-            ))}
-          </div>
-        )}
-
-        {/* 参加メンバーアバター（スマホでは非表示、PC/タブレットでワンタップON/OFF切替） */}
-        {members.length > 0 && (
+        {/* 参加メンバーアバター（プレイ済みのみ表示、ワンタップON/OFF切替） */}
+        {isPlayed && members.length > 0 && (
           <div
             className="hidden items-center gap-1.5 pt-0.5 sm:flex"
             aria-label={`${game.title}の参加メンバー`}

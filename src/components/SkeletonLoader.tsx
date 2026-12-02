@@ -11,8 +11,8 @@ export function CardGridSkeleton({ count = 8 }: { count?: number }) {
           key={i}
           className="overflow-hidden rounded-3xl border border-[#E2ECF7] bg-white shadow-[0_6px_24px_-6px_rgba(120,165,215,0.16)]"
         >
-          {/* サムネイル (スマホ 16:9 / PC 460:215) */}
-          <div className="aspect-video w-full skeleton-shimmer sm:aspect-[460/215]" />
+          {/* サムネイル (16:9) */}
+          <div className="aspect-video w-full skeleton-shimmer" />
           {/* 本文 */}
           <div className="space-y-3 p-4">
             <div className="space-y-2">
@@ -20,10 +20,6 @@ export function CardGridSkeleton({ count = 8 }: { count?: number }) {
               <div className="h-5 w-1/3 rounded-md skeleton-shimmer" />
             </div>
             <div className="h-10 w-full rounded-xl skeleton-shimmer" />
-            <div className="flex gap-1.5">
-              <div className="h-5 w-16 rounded-full skeleton-shimmer" />
-              <div className="h-5 w-20 rounded-full skeleton-shimmer" />
-            </div>
           </div>
         </div>
       ))}
