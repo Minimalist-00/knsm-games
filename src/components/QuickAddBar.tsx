@@ -235,7 +235,7 @@ export function QuickAddBar({
     <>
       {/* 固定トップヘッダー（不透明背景） */}
       <header className="sticky top-0 z-30 border-b border-[#E2ECF7] bg-white">
-        <div className="mx-auto flex h-13 max-w-7xl items-center justify-between px-4 sm:h-14 sm:px-6">
+        <div className="mx-auto flex h-13 max-w-7xl items-center px-4 sm:h-14 sm:px-6">
           <div className="flex items-center gap-2.5">
             <img
               src="/app-icon.png"
@@ -245,32 +245,6 @@ export function QuickAddBar({
             <span className="whitespace-nowrap text-base font-bold tracking-tight text-[#2B4865]">
               KNSM NextPlay
             </span>
-          </div>
-
-          {/* モバイル用 追加先スイッチ */}
-          <div className="flex shrink-0 rounded-full border border-[#DCE8F6] bg-[#F4F8FE] p-0.5 lg:hidden">
-            <button
-              type="button"
-              onClick={() => setTargetStatus("wishlist")}
-              className={`whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium transition-colors ${
-                targetStatus === "wishlist"
-                  ? "bg-[#7CB9F7] text-white shadow-2xs"
-                  : "text-[#65809C] hover:text-[#2B4865]"
-              }`}
-            >
-              やりたい
-            </button>
-            <button
-              type="button"
-              onClick={() => setTargetStatus("played")}
-              className={`whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium transition-colors ${
-                targetStatus === "played"
-                  ? "bg-[#3A5A7C] text-white shadow-2xs"
-                  : "text-[#65809C] hover:text-[#2B4865]"
-              }`}
-            >
-              プレイ済み
-            </button>
           </div>
         </div>
       </header>
