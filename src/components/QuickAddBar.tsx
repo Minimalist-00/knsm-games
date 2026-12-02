@@ -432,7 +432,7 @@ export function QuickAddBar({
                 type="text"
                 value={memo}
                 onChange={(e) => setMemo(e.target.value)}
-                placeholder="一言メモ（任意・例：セール来たら買いたい）"
+                placeholder="一言メモ（任意）"
                 aria-label="一言メモ"
                 className="h-9 w-full rounded-xl border border-[#DCE8F6] bg-[#FAFDFE] pl-8 pr-3 text-sm text-[#2B4865] placeholder:text-[#96ADC6] transition focus:border-[#7CB9F7] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#7CB9F7]/25"
               />

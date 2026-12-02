@@ -168,7 +168,7 @@ export function GameCard({
           }`}
         >
           <MessageSquareText
-            className={`mt-0.5 h-3 w-3 shrink-0 sm:h-3.5 sm:w-3.5 ${
+            className={`mt-0.5 hidden h-3.5 w-3.5 shrink-0 sm:block ${
               game.memo
                 ? "text-[#79B4F4]"
                 : "text-[#A7BCD4] group-hover/memo:text-[#79B4F4]"
@@ -211,12 +211,12 @@ export function GameCard({
           <button
             type="button"
             onClick={() => onToggleStatus(game)}
-            className="inline-flex items-center gap-1 rounded-full bg-[#EFF5FC] px-2 py-1 text-[11px] font-semibold text-[#3B5B7C] transition hover:bg-[#DCEBFC] hover:text-[#21456B] active:scale-[0.97] sm:gap-1.5 sm:px-3 sm:py-1.5 sm:text-xs"
+            className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-[#EFF5FC] px-2.5 py-1 text-[11px] font-semibold text-[#3B5B7C] transition hover:bg-[#DCEBFC] hover:text-[#21456B] active:scale-[0.97] sm:gap-1.5 sm:px-3 sm:py-1.5 sm:text-xs"
           >
             {game.status === "wishlist" ? (
               <>
                 <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[#5D9FE9]" />
-                <span className="sm:hidden">プレイ済へ</span>
+                <span className="sm:hidden">プレイ済</span>
                 <span className="hidden sm:inline">プレイ済みに移動</span>
               </>
             ) : (
@@ -233,7 +233,7 @@ export function GameCard({
               type="button"
               onClick={() => onEdit(game)}
               aria-label={`${game.title}を編集`}
-              className="flex h-7 w-7 items-center justify-center rounded-xl text-[#8BA4BF] transition hover:bg-[#EFF5FC] hover:text-[#2B4865] active:scale-95 sm:h-8 sm:w-8"
+              className="hidden h-8 w-8 items-center justify-center rounded-xl text-[#8BA4BF] transition hover:bg-[#EFF5FC] hover:text-[#2B4865] active:scale-95 sm:flex"
             >
               <Pencil className="h-3.5 w-3.5" />
             </button>
