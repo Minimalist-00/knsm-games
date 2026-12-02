@@ -1,0 +1,135 @@
+import { NextRequest, NextResponse } from "next/server";
+import { desc, eq } from "drizzle-orm";
+import { getDb } from "@/db";
+import { games, type GameStatus } from "@/db/schema";
+import { extractSteamAppId, fetchSteamAppDetails } from "@/lib/steam";
+
+export async function GET() {
+  try {
+    const db = getDb();
+    const list = await db
+      .select()
+      .from(games)
+      .orderBy(desc(games.createdAt));
+
+    return NextResponse.json({ games: list });
+  } catch (error) {
+    console.error("[GET /api/games]", error);
+    return NextResponse.json(
+      { error: "ゲーム一覧の取得に失敗しました" },
+      { status: 500 }
+    );
+  }
+}
+
+interface CreateGameBody {
+  input?: string;
+  steamAppId?: number;
+  status?: GameStatus;
+  memo?: string;
+  playerCount?: string;
+}
+
+export async function POST(request: NextRequest) {
+  try {
+    const body = (await request.json()) as CreateGameBody;
+    const appId =
+      typeof body.steamAppId === "number" && body.steamAppId > 0
+        ? body.steamAppId
+        : extractSteamAppId(body.input ?? "");
+
+    if (!appId) {
+      return NextResponse.json(
+        { error: "有効なSteam URLまたはAppIDを指定してください" },
+        { status: 400 }
+      );
+    }
+
+    const db = getDb();
+
+    // 重複チェック
+    const existing = await db
+      .select()
+      .from(games)
+      .where(eq(games.steamAppId, appId))
+      .limit(1);
+
+    if (existing.length > 0) {
+      const existingGame = existing[0];
+      const listLabel =
+        existingGame.status === "played" ? "プレイ済み" : "やりたいゲーム";
+      return NextResponse.json(
+        {
+          error: `「${existingGame.title}」はすでに「${listLabel}」に登録されています`,
+          existing: existingGame,
+        },
+        { status: 409 }
+      );
+    }
+
+    const details = await fetchSteamAppDetails(appId);
+    if (!details) {
+      return NextResponse.json(
+        { error: "Steamからゲーム情報を取得できませんでした" },
+        { status: 404 }
+      );
+    }
+
+    // Steam側が別AppIDにリダイレクトした場合の重複も念のためチェック
+    if (details.steamAppId !== appId) {
+      const existingByResolved = await db
+        .select()
+        .from(games)
+        .where(eq(games.steamAppId, details.steamAppId))
+        .limit(1);
+      if (existingByResolved.length > 0) {
+        const existingGame = existingByResolved[0];
+        const listLabel =
+          existingGame.status === "played" ? "プレイ済み" : "やりたいゲーム";
+        return NextResponse.json(
+          {
+            error: `「${existingGame.title}」はすでに「${listLabel}」に登録されています`,
+            existing: existingGame,
+          },
+          { status: 409 }
+        );
+      }
+    }
+
+    const status: GameStatus =
+      body.status === "played" ? "played" : "wishlist";
+    const memo = typeof body.memo === "string" ? body.memo.trim() : "";
+    const playerCount =
+      typeof body.playerCount === "string" ? body.playerCount.trim() : "";
+
+    const [inserted] = await db
+      .insert(games)
+      .values({
+        steamAppId: details.steamAppId,
+        title: details.title,
+        headerImage: details.headerImage,
+        storeUrl: details.storeUrl,
+        status,
+        memo,
+        playerCount,
+        isFavorite: false,
+        genres: details.genres,
+        categories: details.categories,
+        isFree: details.isFree,
+        priceInitial: details.priceInitial,
+        priceFinal: details.priceFinal,
+        discountPercent: details.discountPercent,
+        comingSoon: details.comingSoon,
+        releaseDateText: details.releaseDateText,
+      })
+      .returning();
+
+    return NextResponse.json({ game: inserted }, { status: 201 });
+  } catch (error) {
+    console.error("[POST /api/games]", error);
+    return NextResponse.json(
+      { error: "ゲームの登録に失敗しました" },
+      { status: 500 }
+    );
+  }
+}

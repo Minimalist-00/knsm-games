@@ -1,0 +1,106 @@
+import { NextRequest, NextResponse } from "next/server";
+import { eq } from "drizzle-orm";
+import { getDb } from "@/db";
+import { games, type GameStatus } from "@/db/schema";
+
+interface PatchGameBody {
+  memo?: string;
+  playerCount?: string;
+  isFavorite?: boolean;
+  status?: GameStatus;
+}
+
+function parseId(raw: string): number | null {
+  if (!/^\d+$/.test(raw)) return null;
+  const id = Number.parseInt(raw, 10);
+  return Number.isSafeInteger(id) && id > 0 ? id : null;
+}
+
+export async function PATCH(
+  request: NextRequest,
+  context: { params: Promise<{ id: string }> }
+) {
+  const { id: rawId } = await context.params;
+  const id = parseId(rawId);
+
+  if (!id) {
+    return NextResponse.json({ error: "不正なIDです" }, { status: 400 });
+  }
+
+  try {
+    const body = (await request.json()) as PatchGameBody;
+    const updates: Partial<typeof games.$inferInsert> = {
+      updatedAt: new Date(),
+    };
+
+    if (typeof body.memo === "string") {
+      updates.memo = body.memo.trim();
+    }
+    if (typeof body.playerCount === "string") {
+      updates.playerCount = body.playerCount.trim();
+    }
+    if (typeof body.isFavorite === "boolean") {
+      updates.isFavorite = body.isFavorite;
+    }
+    if (body.status === "wishlist" || body.status === "played") {
+      updates.status = body.status;
+    }
+
+    const db = getDb();
+    const [updated] = await db
+      .update(games)
+      .set(updates)
+      .where(eq(games.id, id))
+      .returning();
+
+    if (!updated) {
+      return NextResponse.json(
+        { error: "ゲームが見つかりませんでした" },
+        { status: 404 }
+      );
+    }
+
+    return NextResponse.json({ game: updated });
+  } catch (error) {
+    console.error("[PATCH /api/games/[id]]", error);
+    return NextResponse.json(
+      { error: "ゲームの更新に失敗しました" },
+      { status: 500 }
+    );
+  }
+}
+
+export async function DELETE(
+  _request: NextRequest,
+  context: { params: Promise<{ id: string }> }
+) {
+  const { id: rawId } = await context.params;
+  const id = parseId(rawId);
+
+  if (!id) {
+    return NextResponse.json({ error: "不正なIDです" }, { status: 400 });
+  }
+
+  try {
+    const db = getDb();
+    const [deleted] = await db
+      .delete(games)
+      .where(eq(games.id, id))
+      .returning();
+
+    if (!deleted) {
+      return NextResponse.json(
+        { error: "ゲームが見つかりませんでした" },
+        { status: 404 }
+      );
+    }
+
+    return NextResponse.json({ deleted });
+  } catch (error) {
+    console.error("[DELETE /api/games/[id]]", error);
+    return NextResponse.json(
+      { error: "ゲームの削除に失敗しました" },
+      { status: 500 }
+    );
+  }
+}
