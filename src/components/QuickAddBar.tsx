@@ -220,22 +220,22 @@ export function QuickAddBar({
         >
           {/* 1行目: ブランドロゴ + Steam URL/ゲーム名入力 + 追加先切替 + 追加ボタン */}
           <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center">
-            <div className="flex items-center justify-between lg:shrink-0">
-              <div className="flex items-center gap-2 pr-2">
-                <div className="flex h-9 w-9 items-center justify-center rounded-2xl bg-gradient-to-br from-[#8CC5FC] to-[#69ABF5] text-white shadow-[0_4px_12px_-2px_rgba(105,171,245,0.5)]">
-                  <Gamepad2 className="h-5 w-5" />
+            <div className="flex items-center justify-between gap-2 lg:shrink-0">
+              <div className="flex items-center gap-2 pr-1 shrink-0">
+                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#8CC5FC] to-[#69ABF5] text-white shadow-[0_4px_12px_-2px_rgba(105,171,245,0.5)] sm:h-9 sm:w-9">
+                  <Gamepad2 className="h-4 w-4 sm:h-5 sm:w-5" />
                 </div>
-                <span className="text-base font-bold tracking-tight text-[#2B4865]">
+                <span className="whitespace-nowrap text-sm font-bold tracking-tight text-[#2B4865] sm:text-base">
                   KNSM Games
                 </span>
               </div>
 
               {/* モバイル用 追加先スイッチ */}
-              <div className="flex rounded-full border border-[#DCE8F6] bg-[#F4F8FE] p-0.5 lg:hidden">
+              <div className="flex shrink-0 rounded-full border border-[#DCE8F6] bg-[#F4F8FE] p-0.5 lg:hidden">
                 <button
                   type="button"
                   onClick={() => setTargetStatus("wishlist")}
-                  className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${
+                  className={`whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium transition-colors ${
                     targetStatus === "wishlist"
                       ? "bg-[#7CB9F7] text-white shadow-2xs"
                       : "text-[#65809C] hover:text-[#2B4865]"
@@ -246,7 +246,7 @@ export function QuickAddBar({
                 <button
                   type="button"
                   onClick={() => setTargetStatus("played")}
-                  className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${
+                  className={`whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium transition-colors ${
                     targetStatus === "played"
                       ? "bg-[#3A5A7C] text-white shadow-2xs"
                       : "text-[#65809C] hover:text-[#2B4865]"
@@ -433,7 +433,7 @@ export function QuickAddBar({
                 type="text"
                 value={memo}
                 onChange={(e) => setMemo(e.target.value)}
-                placeholder="一言メモ（例：セール来たら4人で買いたい！）"
+                placeholder="一言メモ（例：セール来たら買いたい）"
                 aria-label="一言メモ"
                 className="h-9 w-full rounded-xl border border-[#DCE8F6] bg-[#FAFDFE] pl-8 pr-3 text-sm text-[#2B4865] placeholder:text-[#96ADC6] transition focus:border-[#7CB9F7] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#7CB9F7]/25"
               />
