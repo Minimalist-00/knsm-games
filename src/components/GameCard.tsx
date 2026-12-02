@@ -240,38 +240,37 @@ export function GameCard({
             </div>
           </div>
 
-          {(!isPlayed || game.maxPlayers !== null || game.playerCount) && (
+          {!isPlayed && (
             <div className="flex flex-wrap items-center justify-between gap-1 sm:gap-2">
-              {!isPlayed &&
-                (game.comingSoon ? (
-                  <div className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-600 sm:text-xs">
-                    <Calendar className="h-3 w-3 shrink-0 sm:h-3.5 sm:w-3.5" />
-                    <span className="truncate">
-                      発売日: {game.releaseDateText || "None"}
-                    </span>
-                  </div>
-                ) : game.isFree ? (
+              {game.comingSoon ? (
+                <div className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-600 sm:text-xs">
+                  <Calendar className="h-3 w-3 shrink-0 sm:h-3.5 sm:w-3.5" />
+                  <span className="truncate">
+                    発売日: {game.releaseDateText || "None"}
+                  </span>
+                </div>
+              ) : game.isFree ? (
+                <span className="text-xs font-bold text-emerald-600 sm:text-sm">
+                  無料
+                </span>
+              ) : hasDiscount ? (
+                <div className="flex items-baseline gap-1 sm:gap-1.5">
+                  <span className="text-[10px] text-[#90A6BF] line-through sm:text-xs">
+                    {formatJpy(game.priceInitial!)}
+                  </span>
                   <span className="text-xs font-bold text-emerald-600 sm:text-sm">
-                    無料
+                    {formatJpy(game.priceFinal!)}
                   </span>
-                ) : hasDiscount ? (
-                  <div className="flex items-baseline gap-1 sm:gap-1.5">
-                    <span className="text-[10px] text-[#90A6BF] line-through sm:text-xs">
-                      {formatJpy(game.priceInitial!)}
-                    </span>
-                    <span className="text-xs font-bold text-emerald-600 sm:text-sm">
-                      {formatJpy(game.priceFinal!)}
-                    </span>
-                  </div>
-                ) : game.priceFinal !== null ? (
-                  <span className="text-xs font-bold text-[#2B4865] sm:text-sm">
-                    {formatJpy(game.priceFinal)}
-                  </span>
-                ) : (
-                  <span className="text-[11px] font-medium text-[#8BA4BF] sm:text-xs">
-                    価格未定
-                  </span>
-                ))}
+                </div>
+              ) : game.priceFinal !== null ? (
+                <span className="text-xs font-bold text-[#2B4865] sm:text-sm">
+                  {formatJpy(game.priceFinal)}
+                </span>
+              ) : (
+                <span className="text-[11px] font-medium text-[#8BA4BF] sm:text-xs">
+                  価格未定
+                </span>
+              )}
 
               {(game.maxPlayers !== null || game.playerCount) && (
                 <span className="inline-flex items-center gap-0.5 rounded-full bg-[#EFF5FC] px-1.5 py-0.5 text-[10px] font-medium text-[#46678A] sm:gap-1 sm:px-2.5 sm:text-[11px]">
