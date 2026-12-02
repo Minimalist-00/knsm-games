@@ -12,16 +12,17 @@ import {
   RotateCcw,
   MessageSquareText,
   MoreHorizontal,
+  Heart,
 } from "lucide-react";
 import { formatJpy, type GameItem, type MemberProfile } from "@/types/game";
+import { ALL_MEMBER_IDS } from "@/lib/members";
 import { MemberAvatar } from "./MemberAvatar";
 import { PlatformIcons } from "./PlatformIcons";
-
-const ALL_MEMBER_IDS = ["member_1", "member_2", "member_3", "member_4"];
 
 interface GameCardProps {
   game: GameItem;
   members: MemberProfile[];
+  wishlistedMembers?: MemberProfile[];
   onToggleFavorite: (game: GameItem) => void;
   onToggleStatus: (game: GameItem) => void;
   onEdit: (game: GameItem) => void;
@@ -31,6 +32,7 @@ interface GameCardProps {
 export function GameCard({
   game,
   members,
+  wishlistedMembers = [],
   onToggleFavorite,
   onToggleStatus,
   onEdit,
@@ -149,6 +151,40 @@ export function GameCard({
             }`}
           />
         </button>
+
+        {/* 左下: Steamウィッシュリスト登録メンバー（「やりたい」のみ表示） */}
+        {!isPlayed && wishlistedMembers.length > 0 && (
+          <div
+            data-testid={`card-wishlist-members-${game.steamAppId}`}
+            title={`Steamウィッシュリスト: ${wishlistedMembers
+              .map((m) => m.name)
+              .join("・")}`}
+            className="pointer-events-none absolute bottom-1.5 left-1.5 flex items-center gap-1 rounded-full bg-[#1E3550]/70 px-1.5 py-0.5 backdrop-blur-xs sm:bottom-2 sm:left-2 sm:gap-1.5 sm:px-2 sm:py-1"
+          >
+            <Heart className="h-3 w-3 shrink-0 fill-rose-400 text-rose-400" />
+            <div className="flex items-center -space-x-1">
+              {wishlistedMembers.map((member) => (
+                <span
+                  key={member.id}
+                  className="inline-flex h-4 w-4 overflow-hidden rounded-full bg-[#E5EFFB] ring-1 ring-white/90 sm:h-5 sm:w-5"
+                >
+                  {member.avatarUrl ? (
+                    <img
+                      src={member.avatarUrl}
+                      alt={member.name}
+                      className="h-full w-full object-cover"
+                      loading="lazy"
+                    />
+                  ) : (
+                    <span className="flex h-full w-full items-center justify-center text-[9px] font-bold text-[#2B4865]">
+                      {member.name.slice(0, 1)}
+                    </span>
+                  )}
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
 
       {/* 中段 & 下段 */}

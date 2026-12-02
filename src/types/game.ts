@@ -3,8 +3,10 @@ export type GameStatus = "wishlist" | "played";
 export interface MemberProfile {
   id: string;
   name: string;
+  steamId64?: string;
   avatarUrl: string | null;
   profileUrl: string;
+  wishlistUrl?: string;
 }
 
 export interface GameItem {
