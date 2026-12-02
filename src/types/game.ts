@@ -49,6 +49,8 @@ export type SortOption =
   | "price_desc"
   | "discount_desc";
 
+export type OsFilterOption = "all" | "mac" | "windows_only";
+
 export interface ToastMessage {
   id: string;
   type: "success" | "error" | "info";

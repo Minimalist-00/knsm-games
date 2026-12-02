@@ -16,8 +16,14 @@ import {
   Clock,
   SlidersHorizontal,
 } from "lucide-react";
-import type { GameStatus, MemberProfile, SortOption } from "@/types/game";
+import type {
+  GameStatus,
+  MemberProfile,
+  OsFilterOption,
+  SortOption,
+} from "@/types/game";
 import { MemberAvatar } from "./MemberAvatar";
+import { AppleLogoIcon, WindowsLogoIcon } from "./PlatformIcons";
 
 interface FilterBarProps {
   activeTab: GameStatus;
@@ -36,6 +42,8 @@ interface FilterBarProps {
   onClearMemberFilter: () => void;
   minPlayersFilter: number | null;
   onChangeMinPlayers: (value: number | null) => void;
+  osFilter: OsFilterOption;
+  onChangeOsFilter: (value: OsFilterOption) => void;
   showComingSoon: boolean;
   onToggleComingSoon: () => void;
   comingSoonCount: number;
@@ -58,6 +66,8 @@ export function FilterBar({
   onClearMemberFilter,
   minPlayersFilter,
   onChangeMinPlayers,
+  osFilter,
+  onChangeOsFilter,
   showComingSoon,
   onToggleComingSoon,
   comingSoonCount,
@@ -67,6 +77,7 @@ export function FilterBar({
   const activeAdvancedFilterCount =
     (selectedMemberIds.length > 0 ? 1 : 0) +
     (minPlayersFilter !== null ? 1 : 0) +
+    (osFilter !== "all" ? 1 : 0) +
     (activeTab === "wishlist" && showComingSoon ? 1 : 0);
 
   return (
@@ -317,6 +328,52 @@ export function FilterBar({
                   <X className="h-3 w-3" />
                 </button>
               )}
+            </div>
+
+            {/* OS 絞り込み（すべて / Mac対応 / Winのみ） */}
+            <div
+              className="inline-flex h-8 items-center rounded-full border border-[#DCE8F6] bg-[#FAFDFE] p-0.5"
+              role="group"
+              aria-label="対応OSで絞り込み"
+            >
+              <button
+                type="button"
+                onClick={() => onChangeOsFilter("all")}
+                aria-pressed={osFilter === "all"}
+                className={`rounded-full px-2.5 py-1 text-[11px] font-medium transition ${
+                  osFilter === "all"
+                    ? "bg-[#7CB9F7] text-white shadow-2xs"
+                    : "text-[#5B7896] hover:text-[#2B4865]"
+                }`}
+              >
+                全OS
+              </button>
+              <button
+                type="button"
+                onClick={() => onChangeOsFilter("mac")}
+                aria-pressed={osFilter === "mac"}
+                className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium transition ${
+                  osFilter === "mac"
+                    ? "bg-[#7CB9F7] text-white shadow-2xs"
+                    : "text-[#5B7896] hover:text-[#2B4865]"
+                }`}
+              >
+                <AppleLogoIcon className="h-3 w-3" />
+                <span>Mac対応</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onChangeOsFilter("windows_only")}
+                aria-pressed={osFilter === "windows_only"}
+                className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium transition ${
+                  osFilter === "windows_only"
+                    ? "bg-[#7CB9F7] text-white shadow-2xs"
+                    : "text-[#5B7896] hover:text-[#2B4865]"
+                }`}
+              >
+                <WindowsLogoIcon className="h-3 w-3" />
+                <span>Winのみ</span>
+              </button>
             </div>
 
             {activeTab === "wishlist" && (

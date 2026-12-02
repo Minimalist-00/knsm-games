@@ -6,6 +6,7 @@ import type {
   GameItem,
   GameStatus,
   MemberProfile,
+  OsFilterOption,
   SortOption,
   ToastMessage,
 } from "@/types/game";
@@ -27,6 +28,7 @@ export function GamesApp() {
   const [onlyDiscount, setOnlyDiscount] = useState(false);
   const [selectedMemberIds, setSelectedMemberIds] = useState<string[]>([]);
   const [minPlayersFilter, setMinPlayersFilter] = useState<number | null>(null);
+  const [osFilter, setOsFilter] = useState<OsFilterOption>("all");
   const [showComingSoon, setShowComingSoon] = useState(false);
   const [sortBy, setSortBy] = useState<SortOption>("newest");
 
@@ -286,6 +288,12 @@ export function GamesApp() {
           return false;
         }
       }
+      if (osFilter === "mac" && !g.supportsMac) {
+        return false;
+      }
+      if (osFilter === "windows_only" && g.supportsMac) {
+        return false;
+      }
       return true;
     });
 
@@ -325,6 +333,7 @@ export function GamesApp() {
     onlyDiscount,
     selectedMemberIds,
     minPlayersFilter,
+    osFilter,
     sortBy,
   ]);
 
@@ -332,7 +341,8 @@ export function GamesApp() {
     onlyFavorite ||
     onlyDiscount ||
     selectedMemberIds.length > 0 ||
-    minPlayersFilter !== null;
+    minPlayersFilter !== null ||
+    osFilter !== "all";
 
   return (
     <div className="min-h-screen bg-[#F3F7FD]">
@@ -366,6 +376,8 @@ export function GamesApp() {
               onClearMemberFilter={() => setSelectedMemberIds([])}
               minPlayersFilter={minPlayersFilter}
               onChangeMinPlayers={setMinPlayersFilter}
+              osFilter={osFilter}
+              onChangeOsFilter={setOsFilter}
               showComingSoon={showComingSoon}
               onToggleComingSoon={() => setShowComingSoon((v) => !v)}
               comingSoonCount={comingSoonCount}
@@ -390,6 +402,7 @@ export function GamesApp() {
                       setOnlyDiscount(false);
                       setSelectedMemberIds([]);
                       setMinPlayersFilter(null);
+                      setOsFilter("all");
                     }}
                     className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-[#DCE8F6] bg-white px-4 py-2 text-xs font-semibold text-[#3B5B7C] shadow-2xs hover:bg-[#F3F8FE]"
                   >
