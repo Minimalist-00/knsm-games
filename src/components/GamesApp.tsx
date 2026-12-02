@@ -35,7 +35,6 @@ function getComingSoonRank(releaseDateText: string): number {
 export function GamesApp() {
   const [games, setGames] = useState<GameItem[]>([]);
   const [members, setMembers] = useState<MemberProfile[]>([]);
-  const [wishlists, setWishlists] = useState<Record<string, number[]>>({});
   const [isInitialLoading, setIsInitialLoading] = useState(true);
   const [isTabSwitching, setIsTabSwitching] = useState(false);
 
@@ -72,10 +71,9 @@ export function GamesApp() {
 
   const fetchInitialData = useCallback(async () => {
     try {
-      const [gamesRes, membersRes, wishlistsRes] = await Promise.all([
+      const [gamesRes, membersRes] = await Promise.all([
         fetch("/api/games", { cache: "no-store" }),
         fetch("/api/members"),
-        fetch("/api/wishlists"),
       ]);
       if (!gamesRes.ok) throw new Error("Failed to fetch games");
       const gamesData = (await gamesRes.json()) as { games?: GameItem[] };
@@ -86,13 +84,6 @@ export function GamesApp() {
           members?: MemberProfile[];
         };
         setMembers(membersData.members ?? []);
-      }
-
-      if (wishlistsRes.ok) {
-        const wishlistsData = (await wishlistsRes.json()) as {
-          wishlists?: Record<string, number[]>;
-        };
-        setWishlists(wishlistsData.wishlists ?? {});
       }
     } catch {
       notify("error", "ゲーム一覧の読み込みに失敗しました");
@@ -228,23 +219,6 @@ export function GamesApp() {
         : [...prev, memberId]
     );
   };
-
-  // appId -> ウィッシュリスト登録済みメンバー一覧（KNSM順）
-  const wishlistedMembersByAppId = useMemo(() => {
-    const map = new Map<number, MemberProfile[]>();
-    for (const member of members) {
-      const appIds = wishlists[member.id] ?? [];
-      for (const appId of appIds) {
-        const list = map.get(appId);
-        if (list) {
-          list.push(member);
-        } else {
-          map.set(appId, [member]);
-        }
-      }
-    }
-    return map;
-  }, [members, wishlists]);
 
   const wishlistCount = useMemo(
     () => games.filter((g) => g.status === "wishlist").length,
@@ -435,9 +409,6 @@ export function GamesApp() {
                     key={game.id}
                     game={game}
                     members={members}
-                    wishlistedMembers={wishlistedMembersByAppId.get(
-                      game.steamAppId
-                    )}
                     onToggleFavorite={handleToggleFavorite}
                     onToggleStatus={handleToggleStatus}
                     onEdit={setEditingGame}
