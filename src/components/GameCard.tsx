@@ -218,7 +218,7 @@ export function GameCard({
                     className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-medium text-[#2B4865] transition hover:bg-[#F2F7FE]"
                   >
                     <Pencil className="h-3.5 w-3.5 shrink-0 text-[#7A92AD]" />
-                    <span>編集（メモ・人数・メンバー）</span>
+                    <span>編集</span>
                   </button>
 
                   <div className="my-1 border-t border-[#EDF3FA]" />
