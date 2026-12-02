@@ -183,14 +183,13 @@ export function FilterBar({
               value={sortBy}
               onChange={(e) => onSortChange(e.target.value as SortOption)}
               aria-label="並び替え"
-              className="h-9 appearance-none [-webkit-appearance:none] [-moz-appearance:none] rounded-xl border border-stone-200 bg-white pl-8 pr-8 text-xs font-medium leading-9 text-stone-700 transition hover:border-stone-300 focus:border-amber-500 focus:outline-none focus:ring-2 focus:ring-amber-500/20"
+              className="h-9 rounded-xl border border-stone-200 bg-white pl-8 pr-3 text-xs font-medium text-stone-700 transition hover:border-stone-300 focus:border-amber-500 focus:outline-none focus:ring-2 focus:ring-amber-500/20"
             >
               <option value="newest">追加日新しい順</option>
               <option value="price_asc">価格が安い順</option>
               <option value="price_desc">価格が高い順</option>
               <option value="discount_desc">割引率が高い順</option>
             </select>
-            <ChevronDown className="pointer-events-none absolute right-2 h-3.5 w-3.5 text-stone-400" />
           </div>
         </div>
       </div>
