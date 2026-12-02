@@ -31,7 +31,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="ja" className={mPlus.variable}>
-      <body className="min-h-screen bg-[#FAF8F5] text-stone-800 antialiased font-sans selection:bg-amber-200/70 selection:text-stone-900">
+      <body className="min-h-screen bg-[#F3F7FD] text-[#2B4865] antialiased font-sans selection:bg-[#CBE3FE] selection:text-[#1F3A56]">
         {children}
       </body>
     </html>

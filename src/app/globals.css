@@ -16,9 +16,9 @@
 .skeleton-shimmer {
   background: linear-gradient(
     90deg,
-    #f0ece6 25%,
-    #e7e1d8 50%,
-    #f0ece6 75%
+    #eaf1fa 25%,
+    #dde9f8 50%,
+    #eaf1fa 75%
   );
   background-size: 200% 100%;
   animation: shimmer 1.5s infinite ease-in-out;

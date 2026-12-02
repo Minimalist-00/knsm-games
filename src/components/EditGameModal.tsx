@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { X, Loader2, Users, StickyNote, Trash2 } from "lucide-react";
+import { X, Loader2, Users, MessageSquareText, Trash2 } from "lucide-react";
 import type { GameItem } from "@/types/game";
 
 interface EditGameModalProps {
@@ -37,30 +37,30 @@ export function EditGameModal({ game, onClose, onSave }: EditGameModalProps) {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-stone-900/40 p-4 backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#1E3550]/35 p-4 backdrop-blur-xs"
       role="dialog"
       aria-modal="true"
       aria-labelledby="edit-modal-title"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-md rounded-2xl border border-stone-200 bg-white p-5 shadow-xl"
+        className="w-full max-w-md rounded-3xl border border-[#E2ECF7] bg-white p-6 shadow-[0_20px_48px_-12px_rgba(60,105,160,0.28)]"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mb-4 flex items-start justify-between gap-3">
           <div>
             <h3
               id="edit-modal-title"
-              className="text-base font-bold text-stone-800"
+              className="text-base font-bold text-[#2B4865]"
             >
               メモ・プレイ人数を編集
             </h3>
-            <p className="mt-0.5 text-xs text-stone-500">{game.title}</p>
+            <p className="mt-0.5 text-xs text-[#6B84A0]">{game.title}</p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-xl p-1 text-stone-400 hover:bg-stone-100 hover:text-stone-600"
+            className="rounded-full p-1 text-[#8BA4BF] hover:bg-[#EFF5FC] hover:text-[#2B4865]"
             aria-label="閉じる"
           >
             <X className="h-4 w-4" />
@@ -71,9 +71,9 @@ export function EditGameModal({ game, onClose, onSave }: EditGameModalProps) {
           <div className="space-y-1.5">
             <label
               htmlFor="edit-player-count"
-              className="flex items-center gap-1.5 text-xs font-semibold text-stone-700"
+              className="flex items-center gap-1.5 text-xs font-semibold text-[#4A6887]"
             >
-              <Users className="h-3.5 w-3.5 text-stone-400" />
+              <Users className="h-3.5 w-3.5 text-[#7CB9F7]" />
               プレイ人数
             </label>
             <input
@@ -82,16 +82,16 @@ export function EditGameModal({ game, onClose, onSave }: EditGameModalProps) {
               value={playerCount}
               onChange={(e) => setPlayerCount(e.target.value)}
               placeholder="例: 1〜4人"
-              className="h-10 w-full rounded-xl border border-stone-200 bg-white px-3 text-sm text-stone-800 placeholder:text-stone-400 focus:border-amber-500 focus:outline-none focus:ring-2 focus:ring-amber-500/20"
+              className="h-10 w-full rounded-2xl border border-[#D8E6F6] bg-[#FAFDFE] px-3.5 text-sm text-[#2B4865] placeholder:text-[#96ADC6] focus:border-[#7CB9F7] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#7CB9F7]/25"
             />
           </div>
 
           <div className="space-y-1.5">
             <label
               htmlFor="edit-memo"
-              className="flex items-center gap-1.5 text-xs font-semibold text-stone-700"
+              className="flex items-center gap-1.5 text-xs font-semibold text-[#4A6887]"
             >
-              <StickyNote className="h-3.5 w-3.5 text-stone-400" />
+              <MessageSquareText className="h-3.5 w-3.5 text-[#7CB9F7]" />
               一言メモ
             </label>
             <textarea
@@ -100,7 +100,7 @@ export function EditGameModal({ game, onClose, onSave }: EditGameModalProps) {
               value={memo}
               onChange={(e) => setMemo(e.target.value)}
               placeholder="セール待ち、週末に4人でやりたい、など"
-              className="w-full rounded-xl border border-stone-200 bg-white p-3 text-sm text-stone-800 placeholder:text-stone-400 focus:border-amber-500 focus:outline-none focus:ring-2 focus:ring-amber-500/20"
+              className="w-full rounded-2xl border border-[#D8E6F6] bg-[#FAFDFE] p-3.5 text-sm text-[#2B4865] placeholder:text-[#96ADC6] focus:border-[#7CB9F7] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#7CB9F7]/25"
             />
           </div>
 
@@ -108,14 +108,14 @@ export function EditGameModal({ game, onClose, onSave }: EditGameModalProps) {
             <button
               type="button"
               onClick={onClose}
-              className="h-9 rounded-xl border border-stone-200 bg-white px-4 text-xs font-semibold text-stone-600 hover:bg-stone-50"
+              className="h-9 rounded-full border border-[#DCE8F6] bg-white px-4 text-xs font-semibold text-[#5B7896] hover:bg-[#F3F8FE]"
             >
               キャンセル
             </button>
             <button
               type="submit"
               disabled={isSaving}
-              className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-amber-600 px-4 text-xs font-semibold text-white shadow-xs transition hover:bg-amber-700 active:scale-[0.98] disabled:bg-stone-300"
+              className="inline-flex h-9 items-center gap-1.5 rounded-full bg-gradient-to-r from-[#8BC4FC] to-[#6FAEF6] px-5 text-xs font-semibold text-white shadow-[0_4px_12px_-2px_rgba(111,174,246,0.55)] transition hover:from-[#79B9FB] hover:to-[#5EA2F3] active:scale-[0.98] disabled:from-[#C7DCF2] disabled:to-[#C7DCF2]"
             >
               {isSaving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
               保存する
@@ -154,28 +154,28 @@ export function DeleteConfirmModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-stone-900/40 p-4 backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#1E3550]/35 p-4 backdrop-blur-xs"
       role="dialog"
       aria-modal="true"
       aria-labelledby="delete-modal-title"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-sm rounded-2xl border border-stone-200 bg-white p-5 shadow-xl"
+        className="w-full max-w-sm rounded-3xl border border-[#E2ECF7] bg-white p-6 shadow-[0_20px_48px_-12px_rgba(60,105,160,0.28)]"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start gap-3">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-rose-50 text-rose-600">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-rose-50 text-rose-500">
             <Trash2 className="h-5 w-5" />
           </div>
           <div className="space-y-1">
             <h3
               id="delete-modal-title"
-              className="text-base font-bold text-stone-800"
+              className="text-base font-bold text-[#2B4865]"
             >
               ゲームを削除しますか？
             </h3>
-            <p className="text-xs leading-relaxed text-stone-500">
+            <p className="text-xs leading-relaxed text-[#6B84A0]">
               「{game.title}」をリストから削除します。この操作は取り消せません。
             </p>
           </div>
@@ -185,7 +185,7 @@ export function DeleteConfirmModal({
           <button
             type="button"
             onClick={onClose}
-            className="h-9 rounded-xl border border-stone-200 bg-white px-4 text-xs font-semibold text-stone-600 hover:bg-stone-50"
+            className="h-9 rounded-full border border-[#DCE8F6] bg-white px-4 text-xs font-semibold text-[#5B7896] hover:bg-[#F3F8FE]"
           >
             キャンセル
           </button>
@@ -193,7 +193,7 @@ export function DeleteConfirmModal({
             type="button"
             onClick={handleConfirm}
             disabled={isDeleting}
-            className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-rose-600 px-4 text-xs font-semibold text-white shadow-xs transition hover:bg-rose-700 active:scale-[0.98] disabled:bg-stone-300"
+            className="inline-flex h-9 items-center gap-1.5 rounded-full bg-rose-500 px-5 text-xs font-semibold text-white shadow-xs transition hover:bg-rose-600 active:scale-[0.98] disabled:bg-rose-200"
           >
             {isDeleting && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
             削除する
