@@ -74,9 +74,7 @@ export function FilterBar({
 }: FilterBarProps) {
   const [isFilterPanelOpen, setIsFilterPanelOpen] = useState(false);
 
-  const isMemberFiltering =
-    activeFilterMemberIds.length > 0 &&
-    activeFilterMemberIds.length < ALL_MEMBER_IDS.length;
+  const isMemberFiltering = activeFilterMemberIds.length > 0;
 
   const hasAdvancedFilter =
     isMemberFiltering ||
@@ -224,7 +222,7 @@ export function FilterBar({
       {/* 開閉式 絞り込みパネル（メンバー・人数3択・Mac対応・発売前） */}
       {isFilterPanelOpen && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E2ECF7] bg-white px-3.5 py-3 shadow-[0_6px_20px_-6px_rgba(120,165,215,0.16)]">
-          {/* メンバーアバター絞り込み（初期全員ON・クリックでOFF） */}
+          {/* メンバーアバター絞り込み（初期未選択・クリックで選択） */}
           <div
             data-testid="filter-members"
             className="flex items-center gap-2.5"
@@ -243,7 +241,9 @@ export function FilterBar({
                     size="md"
                     active={isOn}
                     onClick={() => onToggleMemberFilter(member.id)}
-                    title={`${member.name}: ${isOn ? "ON（クリックで除外）" : "OFF（除外中）"}`}
+                    title={`${member.name}: ${
+                      isOn ? "選択中（クリックで解除）" : "クリックで絞り込み"
+                    }`}
                   />
                 );
               })}

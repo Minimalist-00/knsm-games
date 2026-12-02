@@ -42,9 +42,9 @@ export function GamesApp() {
   const [activeTab, setActiveTab] = useState<GameStatus>("wishlist");
   const [onlyFavorite, setOnlyFavorite] = useState(false);
   const [onlyDiscount, setOnlyDiscount] = useState(false);
-  const [activeFilterMemberIds, setActiveFilterMemberIds] = useState<string[]>([
-    ...ALL_MEMBER_IDS,
-  ]);
+  const [activeFilterMemberIds, setActiveFilterMemberIds] = useState<string[]>(
+    []
+  );
   const [minPlayersFilter, setMinPlayersFilter] =
     useState<PlayerCountFilterOption>(null);
   const [onlyMac, setOnlyMac] = useState(false);
@@ -222,14 +222,11 @@ export function GamesApp() {
   };
 
   const handleToggleMemberFilter = (memberId: string) => {
-    setActiveFilterMemberIds((prev) => {
-      if (prev.includes(memberId)) {
-        const next = prev.filter((id) => id !== memberId);
-        // 4人全員OFFになろうとしたら全員ON（リセット）に戻す
-        return next.length === 0 ? [...ALL_MEMBER_IDS] : next;
-      }
-      return [...prev, memberId];
-    });
+    setActiveFilterMemberIds((prev) =>
+      prev.includes(memberId)
+        ? prev.filter((id) => id !== memberId)
+        : [...prev, memberId]
+    );
   };
 
   // appId -> ウィッシュリスト登録済みメンバー一覧（KNSM順）
@@ -281,9 +278,7 @@ export function GamesApp() {
     const result = tabGames.filter((g) => {
       if (onlyFavorite && !g.isFavorite) return false;
       if (onlyDiscount && (g.comingSoon || g.discountPercent <= 0)) return false;
-      const isMemberFiltering =
-        activeFilterMemberIds.length > 0 &&
-        activeFilterMemberIds.length < ALL_MEMBER_IDS.length;
+      const isMemberFiltering = activeFilterMemberIds.length > 0;
       if (isMemberFiltering) {
         const gameMemberSet = new Set(g.memberIds ?? ALL_MEMBER_IDS);
         const matchesExactMembers =
@@ -357,9 +352,7 @@ export function GamesApp() {
     sortBy,
   ]);
 
-  const isMemberFiltering =
-    activeFilterMemberIds.length > 0 &&
-    activeFilterMemberIds.length < ALL_MEMBER_IDS.length;
+  const isMemberFiltering = activeFilterMemberIds.length > 0;
 
   const hasActiveFilters =
     onlyFavorite ||
@@ -424,7 +417,7 @@ export function GamesApp() {
                     onClick={() => {
                       setOnlyFavorite(false);
                       setOnlyDiscount(false);
-                      setActiveFilterMemberIds([...ALL_MEMBER_IDS]);
+                      setActiveFilterMemberIds([]);
                       setMinPlayersFilter(null);
                       setOnlyMac(false);
                     }}
