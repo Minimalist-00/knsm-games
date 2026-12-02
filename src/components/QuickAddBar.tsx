@@ -9,7 +9,6 @@ import {
   Link as LinkIcon,
   Users,
   MessageSquareText,
-  Gamepad2,
 } from "lucide-react";
 import {
   formatJpy,
@@ -222,9 +221,11 @@ export function QuickAddBar({
           <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center">
             <div className="flex items-center justify-between gap-2 lg:shrink-0">
               <div className="flex items-center gap-2 pr-1 shrink-0">
-                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#8CC5FC] to-[#69ABF5] text-white shadow-[0_4px_12px_-2px_rgba(105,171,245,0.5)] sm:h-9 sm:w-9">
-                  <Gamepad2 className="h-4 w-4 sm:h-5 sm:w-5" />
-                </div>
+                <img
+                  src="/app-icon.png"
+                  alt="KNSM Games"
+                  className="h-8 w-8 shrink-0 rounded-full object-cover shadow-[0_3px_10px_-2px_rgba(105,155,215,0.45)] sm:h-9 sm:w-9"
+                />
                 <span className="whitespace-nowrap text-sm font-bold tracking-tight text-[#2B4865] sm:text-base">
                   KNSM Games
                 </span>
