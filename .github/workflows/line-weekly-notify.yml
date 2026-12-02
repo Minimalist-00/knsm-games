@@ -1,0 +1,27 @@
+name: Weekly LINE Group Notification
+
+on:
+  schedule:
+    # 毎週木曜 日本時間 18:00 (UTC 09:00)
+    - cron: "0 9 * * 4"
+  workflow_dispatch:
+
+jobs:
+  line-notify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger /api/cron/line-notify
+        env:
+          APP_URL: ${{ secrets.APP_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          if [ -z "$APP_URL" ] || [ -z "$CRON_SECRET" ]; then
+            echo "Error: APP_URL and CRON_SECRET secrets must be configured."
+            exit 1
+          fi
+          TARGET_URL="${APP_URL%/}/api/cron/line-notify"
+          echo "Calling $TARGET_URL"
+          curl --fail-with-body -sS -X POST "$TARGET_URL" \
+            -H "Authorization: Bearer $CRON_SECRET" \
+            -H "Content-Type: application/json"
+          echo ""

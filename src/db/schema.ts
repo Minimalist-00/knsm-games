@@ -35,3 +35,19 @@ export const games = pgTable("games", {
 
 export type Game = typeof games.$inferSelect;
 export type NewGame = typeof games.$inferInsert;
+
+export const DEFAULT_LINE_MESSAGE =
+  "今週も夜21:30からやるよ！予定ある人は早めに教えて〜🎮";
+
+export const lineSettings = pgTable("line_settings", {
+  id: integer("id").primaryKey().notNull().default(1),
+  adminUserId: text("admin_user_id"),
+  groupId: text("group_id"),
+  messageText: text("message_text").notNull().default(DEFAULT_LINE_MESSAGE),
+  skippedDate: text("skipped_date"),
+  lastSentAt: timestamp("last_sent_at"),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+});
+
+export type LineSettings = typeof lineSettings.$inferSelect;
+export type NewLineSettings = typeof lineSettings.$inferInsert;

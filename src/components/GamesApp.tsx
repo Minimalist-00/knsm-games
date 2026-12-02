@@ -280,7 +280,7 @@ export function GamesApp() {
       />
 
       {/* メインコンテンツ */}
-      <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6">
+      <main className="mx-auto max-w-7xl px-3 py-4 sm:px-6 sm:py-5">
         {isInitialLoading ? (
           <FullPageSkeleton />
         ) : (
@@ -329,7 +329,7 @@ export function GamesApp() {
                 )}
               </div>
             ) : (
-              <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+              <div className="grid grid-cols-2 gap-2.5 sm:gap-4 md:grid-cols-3 lg:grid-cols-4">
                 {filteredGames.map((game) => (
                   <GameCard
                     key={game.id}

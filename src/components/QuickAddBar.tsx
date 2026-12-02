@@ -203,55 +203,58 @@ export function QuickAddBar({
   };
 
   return (
-    <section
-      ref={containerRef}
-      className="sticky top-0 z-30 border-b border-[#E2ECF7] bg-[#F3F7FD]/90 backdrop-blur-md"
-    >
-      <div className="mx-auto max-w-7xl px-4 py-3.5 sm:px-6">
-        <form
-          onSubmit={handleSubmit}
-          className="space-y-2.5 rounded-3xl border border-[#E2ECF7] bg-white p-3.5 shadow-[0_6px_24px_-6px_rgba(120,165,215,0.16)]"
-        >
-          {/* 1行目: ブランドロゴ + Steam URL/ゲーム名入力 + 追加先切替 + 追加ボタン */}
-          <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center">
-            <div className="flex items-center justify-between gap-2 lg:shrink-0">
-              <div className="flex items-center gap-2 pr-1 shrink-0">
-                <img
-                  src="/app-icon.png"
-                  alt="KNSM NextPlay"
-                  className="h-8 w-8 shrink-0 rounded-full object-cover shadow-[0_3px_10px_-2px_rgba(105,155,215,0.45)] sm:h-9 sm:w-9"
-                />
-                <span className="whitespace-nowrap text-sm font-bold tracking-tight text-[#2B4865] sm:text-base">
-                  KNSM NextPlay
-                </span>
-              </div>
+    <>
+      {/* 固定トップヘッダー（不透明背景） */}
+      <header className="sticky top-0 z-30 border-b border-[#E2ECF7] bg-white">
+        <div className="mx-auto flex h-13 max-w-7xl items-center justify-between px-4 sm:h-14 sm:px-6">
+          <div className="flex items-center gap-2.5">
+            <img
+              src="/app-icon.png"
+              alt="KNSM NextPlay"
+              className="h-8 w-8 shrink-0 rounded-full object-cover shadow-[0_3px_10px_-2px_rgba(105,155,215,0.45)] sm:h-9 sm:w-9"
+            />
+            <span className="whitespace-nowrap text-base font-bold tracking-tight text-[#2B4865]">
+              KNSM NextPlay
+            </span>
+          </div>
 
-              {/* モバイル用 追加先スイッチ */}
-              <div className="flex shrink-0 rounded-full border border-[#DCE8F6] bg-[#F4F8FE] p-0.5 lg:hidden">
-                <button
-                  type="button"
-                  onClick={() => setTargetStatus("wishlist")}
-                  className={`whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium transition-colors ${
-                    targetStatus === "wishlist"
-                      ? "bg-[#7CB9F7] text-white shadow-2xs"
-                      : "text-[#65809C] hover:text-[#2B4865]"
-                  }`}
-                >
-                  やりたい
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setTargetStatus("played")}
-                  className={`whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium transition-colors ${
-                    targetStatus === "played"
-                      ? "bg-[#3A5A7C] text-white shadow-2xs"
-                      : "text-[#65809C] hover:text-[#2B4865]"
-                  }`}
-                >
-                  プレイ済み
-                </button>
-              </div>
-            </div>
+          {/* モバイル用 追加先スイッチ */}
+          <div className="flex shrink-0 rounded-full border border-[#DCE8F6] bg-[#F4F8FE] p-0.5 lg:hidden">
+            <button
+              type="button"
+              onClick={() => setTargetStatus("wishlist")}
+              className={`whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium transition-colors ${
+                targetStatus === "wishlist"
+                  ? "bg-[#7CB9F7] text-white shadow-2xs"
+                  : "text-[#65809C] hover:text-[#2B4865]"
+              }`}
+            >
+              やりたい
+            </button>
+            <button
+              type="button"
+              onClick={() => setTargetStatus("played")}
+              className={`whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium transition-colors ${
+                targetStatus === "played"
+                  ? "bg-[#3A5A7C] text-white shadow-2xs"
+                  : "text-[#65809C] hover:text-[#2B4865]"
+              }`}
+            >
+              プレイ済み
+            </button>
+          </div>
+        </div>
+      </header>
+
+      {/* クイック追加バー（スクロールと一緒に流れる） */}
+      <section ref={containerRef} className="bg-[#F3F7FD]">
+        <div className="mx-auto max-w-7xl px-3 pt-3 sm:px-6 sm:pt-4">
+          <form
+            onSubmit={handleSubmit}
+            className="space-y-2.5 rounded-2xl border border-[#E2ECF7] bg-white p-3 shadow-[0_6px_24px_-6px_rgba(120,165,215,0.16)] sm:rounded-3xl sm:p-3.5"
+          >
+            {/* 1行目: Steam URL/ゲーム名入力 + 追加先切替(PC) + 追加ボタン(PC) */}
+            <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center">
 
             {/* 検索 / URL 入力欄 */}
             <div className="relative flex-1">
@@ -448,8 +451,9 @@ export function QuickAddBar({
               <span>追加</span>
             </button>
           </div>
-        </form>
-      </div>
-    </section>
+          </form>
+        </div>
+      </section>
+    </>
   );
 }
