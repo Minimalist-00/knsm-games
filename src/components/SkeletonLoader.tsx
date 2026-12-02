@@ -23,14 +23,6 @@ export function CardGridSkeleton({ count = 8 }: { count?: number }) {
             <div className="flex gap-1.5">
               <div className="h-5 w-16 rounded-full skeleton-shimmer" />
               <div className="h-5 w-20 rounded-full skeleton-shimmer" />
-              <div className="h-5 w-14 rounded-full skeleton-shimmer" />
-            </div>
-            <div className="flex items-center justify-between border-t border-[#EDF3FA] pt-2.5">
-              <div className="h-8 w-32 rounded-full skeleton-shimmer" />
-              <div className="flex gap-1.5">
-                <div className="h-8 w-8 rounded-xl skeleton-shimmer" />
-                <div className="h-8 w-8 rounded-xl skeleton-shimmer" />
-              </div>
             </div>
           </div>
         </div>

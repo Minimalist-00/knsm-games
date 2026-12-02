@@ -1,5 +1,6 @@
 "use client";
 
+import { useState, useRef, useEffect } from "react";
 import {
   Star,
   ExternalLink,
@@ -10,6 +11,7 @@ import {
   CheckCircle2,
   RotateCcw,
   MessageSquareText,
+  MoreHorizontal,
 } from "lucide-react";
 import { formatJpy, type GameItem } from "@/types/game";
 
@@ -32,9 +34,35 @@ export function GameCard({
   onDelete,
   onTagClick,
 }: GameCardProps) {
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+
+    function handleClickOutside(event: MouseEvent) {
+      if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
+        setMenuOpen(false);
+      }
+    }
+
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setMenuOpen(false);
+      }
+    }
+
+    document.addEventListener("mousedown", handleClickOutside);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [menuOpen]);
+
   const isPlayed = game.status === "played";
 
-  // ジャンルを優先し、カテゴリと合わせて最大4チップ表示
+  // ジャンルを優先し、カテゴリと合わせて最大4チップ表示（プレイ済みでは非表示）
   const displayTags = isPlayed
     ? []
     : Array.from(
@@ -52,10 +80,12 @@ export function GameCard({
   return (
     <article
       data-testid={`game-card-${game.steamAppId}`}
-      className="group flex flex-col overflow-hidden rounded-2xl border border-[#E2ECF7] bg-white shadow-[0_6px_20px_-6px_rgba(120,165,215,0.16)] transition-all duration-200 hover:border-[#C5DDF7] hover:shadow-[0_12px_28px_-6px_rgba(105,160,220,0.24)] sm:rounded-3xl"
+      className={`group relative flex flex-col rounded-2xl border border-[#E2ECF7] bg-white shadow-[0_6px_20px_-6px_rgba(120,165,215,0.16)] transition-all duration-200 hover:border-[#C5DDF7] hover:shadow-[0_12px_28px_-6px_rgba(105,160,220,0.24)] sm:rounded-3xl ${
+        menuOpen ? "z-20" : "z-0"
+      }`}
     >
       {/* 上部: サムネイル (クリックでSteamストアを新規タブで開く) */}
-      <div className="relative aspect-[460/215] w-full overflow-hidden bg-[#EAF1FA]">
+      <div className="relative aspect-[460/215] w-full overflow-hidden rounded-t-2xl bg-[#EAF1FA] sm:rounded-t-3xl">
         <a
           href={game.storeUrl}
           target="_blank"
@@ -117,12 +147,89 @@ export function GameCard({
       </div>
 
       {/* 中段 & 下段 */}
-      <div className="flex flex-1 flex-col gap-2 p-2.5 sm:gap-3 sm:p-4">
-        {/* タイトル & 価格/発売日 */}
+      <div className="flex flex-1 flex-col gap-2 p-2.5 sm:gap-2.5 sm:p-4">
+        {/* タイトル + 右上「…」メニュー & 価格/発売日 */}
         <div className="space-y-1">
-          <h2 className="line-clamp-2 text-[13px] font-bold leading-snug text-[#2B4865] sm:text-[15px]">
-            {game.title}
-          </h2>
+          <div className="flex items-start justify-between gap-1">
+            <h2 className="line-clamp-2 flex-1 text-[13px] font-bold leading-snug text-[#2B4865] sm:text-[15px]">
+              {game.title}
+            </h2>
+
+            {/* 右上「…」アクションメニュー */}
+            <div ref={menuRef} className="relative shrink-0">
+              <button
+                type="button"
+                onClick={() => setMenuOpen((prev) => !prev)}
+                aria-label={`${game.title}のメニューを開く`}
+                aria-expanded={menuOpen}
+                aria-haspopup="menu"
+                className={`-mr-1 -mt-0.5 flex h-6 w-6 items-center justify-center rounded-full transition sm:h-7 sm:w-7 ${
+                  menuOpen
+                    ? "bg-[#EAF3FE] text-[#2B4865]"
+                    : "text-[#90A6BF] hover:bg-[#EFF5FC] hover:text-[#2B4865]"
+                }`}
+              >
+                <MoreHorizontal className="h-4 w-4" />
+              </button>
+
+              {menuOpen && (
+                <div
+                  role="menu"
+                  className="absolute right-0 top-full z-30 mt-1 w-44 overflow-hidden rounded-2xl border border-[#DCE8F6] bg-white p-1.5 shadow-[0_12px_32px_-6px_rgba(70,115,170,0.28)]"
+                >
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      onToggleStatus(game);
+                    }}
+                    className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-medium text-[#2B4865] transition hover:bg-[#F2F7FE]"
+                  >
+                    {isPlayed ? (
+                      <>
+                        <RotateCcw className="h-3.5 w-3.5 shrink-0 text-[#5D9FE9]" />
+                        <span>やりたいに戻す</span>
+                      </>
+                    ) : (
+                      <>
+                        <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[#5D9FE9]" />
+                        <span>プレイ済みに移動</span>
+                      </>
+                    )}
+                  </button>
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      onEdit(game);
+                    }}
+                    className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-medium text-[#2B4865] transition hover:bg-[#F2F7FE]"
+                  >
+                    <Pencil className="h-3.5 w-3.5 shrink-0 text-[#7A92AD]" />
+                    <span>メモを編集</span>
+                  </button>
+
+                  <div className="my-1 border-t border-[#EDF3FA]" />
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      onDelete(game);
+                    }}
+                    className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-medium text-rose-500 transition hover:bg-rose-50"
+                  >
+                    <Trash2 className="h-3.5 w-3.5 shrink-0" />
+                    <span>削除</span>
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
 
           {(!isPlayed || game.playerCount) && (
             <div className="flex flex-wrap items-center justify-between gap-1 sm:gap-2">
@@ -167,7 +274,7 @@ export function GameCard({
           )}
         </div>
 
-        {/* 一言メモ: 左だけの縁を廃止し、柔らかい淡青背景＋アイコンで自然に区別 */}
+        {/* 一言メモ (タップでそのまま編集可) */}
         <button
           type="button"
           onClick={() => onEdit(game)}
@@ -191,9 +298,9 @@ export function GameCard({
           )}
         </button>
 
-        {/* タグチップ: 白背景＋細いペールブルー枠線＋#記号 */}
+        {/* タグチップ: 白背景＋細いペールブルー枠線＋#記号（プレイ済みでは非表示） */}
         {displayTags.length > 0 && (
-          <div className="flex flex-wrap gap-1 sm:gap-1.5">
+          <div className="mt-auto flex flex-wrap gap-1 pt-0.5 sm:gap-1.5">
             {displayTags.map((tag, idx) => {
               const isSelected = selectedTags.includes(tag);
               return (
@@ -215,48 +322,6 @@ export function GameCard({
             })}
           </div>
         )}
-
-        {/* 下部アクション */}
-        <div className="mt-auto flex items-center justify-between gap-1 border-t border-[#EDF3FA] pt-2 sm:gap-2 sm:pt-2.5">
-          <button
-            type="button"
-            onClick={() => onToggleStatus(game)}
-            className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-[#EFF5FC] px-2.5 py-1 text-[11px] font-semibold text-[#3B5B7C] transition hover:bg-[#DCEBFC] hover:text-[#21456B] active:scale-[0.97] sm:gap-1.5 sm:px-3 sm:py-1.5 sm:text-xs"
-          >
-            {game.status === "wishlist" ? (
-              <>
-                <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[#5D9FE9]" />
-                <span className="sm:hidden">プレイ済</span>
-                <span className="hidden sm:inline">プレイ済みに移動</span>
-              </>
-            ) : (
-              <>
-                <RotateCcw className="h-3.5 w-3.5 shrink-0 text-[#5D9FE9]" />
-                <span className="sm:hidden">戻す</span>
-                <span className="hidden sm:inline">やりたいに戻す</span>
-              </>
-            )}
-          </button>
-
-          <div className="flex items-center gap-0.5 sm:gap-1">
-            <button
-              type="button"
-              onClick={() => onEdit(game)}
-              aria-label={`${game.title}を編集`}
-              className="hidden h-8 w-8 items-center justify-center rounded-xl text-[#8BA4BF] transition hover:bg-[#EFF5FC] hover:text-[#2B4865] active:scale-95 sm:flex"
-            >
-              <Pencil className="h-3.5 w-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={() => onDelete(game)}
-              aria-label={`${game.title}を削除`}
-              className="flex h-7 w-7 items-center justify-center rounded-xl text-[#8BA4BF] transition hover:bg-rose-50 hover:text-rose-500 active:scale-95 sm:h-8 sm:w-8"
-            >
-              <Trash2 className="h-3.5 w-3.5" />
-            </button>
-          </div>
-        </div>
       </div>
     </article>
   );
