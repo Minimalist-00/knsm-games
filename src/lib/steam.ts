@@ -25,7 +25,7 @@ export interface SteamGameDetails {
 
 const STEAM_HEADERS = {
   "Accept-Language": "ja,en;q=0.5",
-  "User-Agent": "KNSM-Games/1.0",
+  "User-Agent": "KNSM-NextPlay/1.0",
 };
 
 /**

@@ -218,11 +218,11 @@ export function QuickAddBar({
               <div className="flex items-center gap-2 pr-1 shrink-0">
                 <img
                   src="/app-icon.png"
-                  alt="KNSM Games"
+                  alt="KNSM NextPlay"
                   className="h-8 w-8 shrink-0 rounded-full object-cover shadow-[0_3px_10px_-2px_rgba(105,155,215,0.45)] sm:h-9 sm:w-9"
                 />
                 <span className="whitespace-nowrap text-sm font-bold tracking-tight text-[#2B4865] sm:text-base">
-                  KNSM Games
+                  KNSM NextPlay
                 </span>
               </div>
 

@@ -10,7 +10,7 @@ const mPlus = M_PLUS_1p({
 });
 
 export const metadata: Metadata = {
-  title: "KNSM Games",
+  title: "KNSM NextPlay",
   description: "KNSM メンバー用ゲーム管理",
   robots: {
     index: false,

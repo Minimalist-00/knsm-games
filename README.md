@@ -1,4 +1,4 @@
-# KNSM Games
+# KNSM NextPlay
 
 友人グループ「KNSM」向けの Steam ゲーム共有・管理アプリ（「やりたい」「プレイ済み」）。
 
@@ -28,5 +28,5 @@ npm run dev
 
 ### 必要な GitHub Secrets
 リポジトリの **Settings → Secrets and variables → Actions** に以下を設定してください：
-- `APP_URL`: デプロイ先の本番 URL（例: `https://knsm-games.vercel.app`）
+- `APP_URL`: デプロイ先の本番 URL（例: `https://knsm-nextplay.vercel.app`）
 - `CRON_SECRET`: Vercel の環境変数 `CRON_SECRET` と同じ値
