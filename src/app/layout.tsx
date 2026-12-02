@@ -1,12 +1,12 @@
 import type { Metadata } from "next";
-import { Noto_Sans_JP } from "next/font/google";
+import { M_PLUS_1p } from "next/font/google";
 import "./globals.css";
 
-const notoSansJP = Noto_Sans_JP({
+const mPlus = M_PLUS_1p({
   subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
+  weight: ["400", "500", "700"],
   display: "swap",
-  variable: "--font-noto-sans-jp",
+  variable: "--font-m-plus",
 });
 
 export const metadata: Metadata = {
@@ -30,7 +30,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="ja" className={notoSansJP.variable}>
+    <html lang="ja" className={mPlus.variable}>
       <body className="min-h-screen bg-[#FAF8F5] text-stone-800 antialiased font-sans selection:bg-amber-200/70 selection:text-stone-900">
         {children}
       </body>
