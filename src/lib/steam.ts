@@ -15,12 +15,15 @@ export interface SteamGameDetails {
   genres: string[];
   categories: string[];
   playerCount: string;
+  maxPlayers: number | null;
   isFree: boolean;
   priceInitial: number | null;
   priceFinal: number | null;
   discountPercent: number;
   comingSoon: boolean;
   releaseDateText: string;
+  supportsWindows: boolean;
+  supportsMac: boolean;
 }
 
 const STEAM_HEADERS = {
@@ -133,6 +136,11 @@ interface RawAppDetailsData {
     coming_soon?: boolean;
     date?: string;
   };
+  platforms?: {
+    windows?: boolean;
+    mac?: boolean;
+    linux?: boolean;
+  };
 }
 
 function normalizeDigits(str: string): string {
@@ -199,6 +207,28 @@ export function extractPlayerCount(
   if (hasSingle) return "1人";
 
   return "";
+}
+
+/**
+ * "1〜4人" / "最大6人" / "1人" のような文字列から最大プレイ人数(数値)を抽出する
+ */
+export function parseMaxPlayersFromText(playerCount: string): number | null {
+  const normalized = normalizeDigits(playerCount.trim());
+  if (!normalized) return null;
+
+  const rangeMatch = normalized.match(/\d+\s*[〜～\-~–]\s*(\d+)\s*人/);
+  if (rangeMatch?.[1]) {
+    const n = Number.parseInt(rangeMatch[1], 10);
+    return n >= 1 && n <= 64 ? n : null;
+  }
+
+  const singleMatch = normalized.match(/(\d+)\s*人/);
+  if (singleMatch?.[1]) {
+    const n = Number.parseInt(singleMatch[1], 10);
+    return n >= 1 && n <= 64 ? n : null;
+  }
+
+  return null;
 }
 
 interface RawAppDetailsResponse {
@@ -276,6 +306,7 @@ export async function fetchSteamAppDetails(
 
   const resolvedAppId = d.steam_appid ?? appId;
   const playerCount = extractPlayerCount(d, categories);
+  const maxPlayers = parseMaxPlayersFromText(playerCount);
 
   return {
     steamAppId: resolvedAppId,
@@ -287,11 +318,14 @@ export async function fetchSteamAppDetails(
     genres,
     categories,
     playerCount,
+    maxPlayers,
     isFree,
     priceInitial,
     priceFinal,
     discountPercent,
     comingSoon,
     releaseDateText,
+    supportsWindows: d.platforms?.windows ?? true,
+    supportsMac: Boolean(d.platforms?.mac),
   };
 }

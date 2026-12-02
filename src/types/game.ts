@@ -1,5 +1,12 @@
 export type GameStatus = "wishlist" | "played";
 
+export interface MemberProfile {
+  id: string;
+  name: string;
+  avatarUrl: string | null;
+  profileUrl: string;
+}
+
 export interface GameItem {
   id: number;
   steamAppId: number;
@@ -9,6 +16,8 @@ export interface GameItem {
   status: GameStatus;
   memo: string;
   playerCount: string;
+  maxPlayers: number | null;
+  memberIds: string[];
   isFavorite: boolean;
   genres: string[];
   categories: string[];
@@ -18,6 +27,8 @@ export interface GameItem {
   discountPercent: number;
   comingSoon: boolean;
   releaseDateText: string;
+  supportsWindows: boolean;
+  supportsMac: boolean;
   createdAt: string;
   updatedAt: string;
   priceUpdatedAt: string;

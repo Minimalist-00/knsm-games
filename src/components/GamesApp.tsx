@@ -5,11 +5,12 @@ import { RotateCcw } from "lucide-react";
 import type {
   GameItem,
   GameStatus,
+  MemberProfile,
   SortOption,
   ToastMessage,
 } from "@/types/game";
 import { QuickAddBar } from "./QuickAddBar";
-import { FilterBar, type TagCount } from "./FilterBar";
+import { FilterBar } from "./FilterBar";
 import { GameCard } from "./GameCard";
 import { EditGameModal, DeleteConfirmModal } from "./EditGameModal";
 import { FullPageSkeleton, CardGridSkeleton } from "./SkeletonLoader";
@@ -17,13 +18,16 @@ import { ToastContainer } from "./ToastContainer";
 
 export function GamesApp() {
   const [games, setGames] = useState<GameItem[]>([]);
+  const [members, setMembers] = useState<MemberProfile[]>([]);
   const [isInitialLoading, setIsInitialLoading] = useState(true);
   const [isTabSwitching, setIsTabSwitching] = useState(false);
 
   const [activeTab, setActiveTab] = useState<GameStatus>("wishlist");
   const [onlyFavorite, setOnlyFavorite] = useState(false);
   const [onlyDiscount, setOnlyDiscount] = useState(false);
-  const [selectedTags, setSelectedTags] = useState<string[]>([]);
+  const [selectedMemberIds, setSelectedMemberIds] = useState<string[]>([]);
+  const [minPlayersFilter, setMinPlayersFilter] = useState<number | null>(null);
+  const [showComingSoon, setShowComingSoon] = useState(false);
   const [sortBy, setSortBy] = useState<SortOption>("newest");
 
   const [editingGame, setEditingGame] = useState<GameItem | null>(null);
@@ -45,12 +49,22 @@ export function GamesApp() {
     setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
 
-  const fetchGames = useCallback(async () => {
+  const fetchInitialData = useCallback(async () => {
     try {
-      const res = await fetch("/api/games", { cache: "no-store" });
-      if (!res.ok) throw new Error("Failed to fetch games");
-      const data = (await res.json()) as { games?: GameItem[] };
-      setGames(data.games ?? []);
+      const [gamesRes, membersRes] = await Promise.all([
+        fetch("/api/games", { cache: "no-store" }),
+        fetch("/api/members"),
+      ]);
+      if (!gamesRes.ok) throw new Error("Failed to fetch games");
+      const gamesData = (await gamesRes.json()) as { games?: GameItem[] };
+      setGames(gamesData.games ?? []);
+
+      if (membersRes.ok) {
+        const membersData = (await membersRes.json()) as {
+          members?: MemberProfile[];
+        };
+        setMembers(membersData.members ?? []);
+      }
     } catch {
       notify("error", "ゲーム一覧の読み込みに失敗しました");
     } finally {
@@ -59,14 +73,16 @@ export function GamesApp() {
   }, [notify]);
 
   useEffect(() => {
-    void fetchGames();
-  }, [fetchGames]);
+    void fetchInitialData();
+  }, [fetchInitialData]);
 
   const handleTabChange = (nextTab: GameStatus) => {
     if (nextTab === activeTab) return;
     setIsTabSwitching(true);
     setActiveTab(nextTab);
-    setSelectedTags([]);
+    if (nextTab === "played") {
+      setShowComingSoon(false);
+    }
     // レイアウトシフトのない短いスケルトン切替演出
     setTimeout(() => {
       setIsTabSwitching(false);
@@ -77,6 +93,9 @@ export function GamesApp() {
     setGames((prev) => [newGame, ...prev]);
     if (newGame.status !== activeTab) {
       setActiveTab(newGame.status);
+    }
+    if (newGame.comingSoon && newGame.status === "wishlist") {
+      setShowComingSoon(true);
     }
   };
 
@@ -140,17 +159,55 @@ export function GamesApp() {
     }
   };
 
-  const handleSaveEdit = async (id: number, memo: string) => {
+  const handleToggleMember = async (game: GameItem, memberId: string) => {
+    const current = game.memberIds ?? [
+      "member_1",
+      "member_2",
+      "member_3",
+      "member_4",
+    ];
+    const nextMemberIds = current.includes(memberId)
+      ? current.filter((id) => id !== memberId)
+      : [...current, memberId];
+
+    setGames((prev) =>
+      prev.map((g) =>
+        g.id === game.id ? { ...g, memberIds: nextMemberIds } : g
+      )
+    );
+
+    try {
+      const res = await fetch(`/api/games/${game.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ memberIds: nextMemberIds }),
+      });
+      if (!res.ok) throw new Error("Update failed");
+      const data = (await res.json()) as { game: GameItem };
+      setGames((prev) => prev.map((g) => (g.id === game.id ? data.game : g)));
+    } catch {
+      setGames((prev) =>
+        prev.map((g) => (g.id === game.id ? { ...g, memberIds: current } : g))
+      );
+      notify("error", "参加メンバーの更新に失敗しました");
+    }
+  };
+
+  const handleSaveEdit = async (
+    id: number,
+    memo: string,
+    maxPlayers: number | null
+  ) => {
     try {
       const res = await fetch(`/api/games/${id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ memo }),
+        body: JSON.stringify({ memo, maxPlayers }),
       });
       if (!res.ok) throw new Error("Save failed");
       const data = (await res.json()) as { game: GameItem };
       setGames((prev) => prev.map((g) => (g.id === id ? data.game : g)));
-      notify("success", "メモを更新しました");
+      notify("success", "メモ・最大人数を更新しました");
     } catch {
       notify("error", "更新に失敗しました");
       throw new Error("Save failed");
@@ -171,14 +228,22 @@ export function GamesApp() {
     }
   };
 
-  const handleToggleTag = (tag: string) => {
-    setSelectedTags((prev) =>
-      prev.includes(tag) ? prev.filter((t) => t !== tag) : [...prev, tag]
+  const handleToggleMemberFilter = (memberId: string) => {
+    setSelectedMemberIds((prev) =>
+      prev.includes(memberId)
+        ? prev.filter((id) => id !== memberId)
+        : [...prev, memberId]
     );
   };
 
   const wishlistCount = useMemo(
-    () => games.filter((g) => g.status === "wishlist").length,
+    () =>
+      games.filter((g) => g.status === "wishlist" && !g.comingSoon).length,
+    [games]
+  );
+  const comingSoonCount = useMemo(
+    () =>
+      games.filter((g) => g.status === "wishlist" && g.comingSoon).length,
     [games]
   );
   const playedCount = useMemo(
@@ -186,51 +251,40 @@ export function GamesApp() {
     [games]
   );
 
-  // 現在のタブに属するゲーム
+  // 現在のタブに属するゲーム（発売前ゲームは原則非表示、showComingSoon ON時に発売前を表示）
   const tabGames = useMemo(
-    () => games.filter((g) => g.status === activeTab),
-    [games, activeTab]
-  );
-
-  // 現在のタブに存在するジャンル・カテゴリ集計
-  const availableTags = useMemo<TagCount[]>(() => {
-    const genreMap = new Map<string, number>();
-    const categoryMap = new Map<string, number>();
-
-    for (const g of tabGames) {
-      for (const genre of g.genres ?? []) {
-        genreMap.set(genre, (genreMap.get(genre) ?? 0) + 1);
-      }
-      for (const cat of g.categories ?? []) {
-        if (!genreMap.has(cat)) {
-          categoryMap.set(cat, (categoryMap.get(cat) ?? 0) + 1);
+    () =>
+      games.filter((g) => {
+        if (g.status !== activeTab) return false;
+        if (activeTab === "wishlist") {
+          return showComingSoon ? g.comingSoon : !g.comingSoon;
         }
-      }
-    }
-
-    const genresList: TagCount[] = Array.from(genreMap.entries())
-      .map(([label, count]) => ({ label, count, kind: "genre" as const }))
-      .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label, "ja"));
-
-    const categoriesList: TagCount[] = Array.from(categoryMap.entries())
-      .map(([label, count]) => ({ label, count, kind: "category" as const }))
-      .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label, "ja"));
-
-    return [...genresList, ...categoriesList];
-  }, [tabGames]);
+        return true;
+      }),
+    [games, activeTab, showComingSoon]
+  );
 
   // フィルター＆ソート適用
   const filteredGames = useMemo(() => {
     const result = tabGames.filter((g) => {
       if (onlyFavorite && !g.isFavorite) return false;
       if (onlyDiscount && (g.comingSoon || g.discountPercent <= 0)) return false;
-      if (selectedTags.length > 0) {
-        const gameTags = new Set([
-          ...(g.genres ?? []),
-          ...(g.categories ?? []),
-        ]);
-        const matchesAll = selectedTags.every((t) => gameTags.has(t));
-        if (!matchesAll) return false;
+      if (selectedMemberIds.length > 0) {
+        const gameMembers = g.memberIds ?? [
+          "member_1",
+          "member_2",
+          "member_3",
+          "member_4",
+        ];
+        const matchesAllMembers = selectedMemberIds.every((mid) =>
+          gameMembers.includes(mid)
+        );
+        if (!matchesAllMembers) return false;
+      }
+      if (minPlayersFilter !== null) {
+        if (g.maxPlayers === null || g.maxPlayers < minPlayersFilter) {
+          return false;
+        }
       }
       return true;
     });
@@ -265,10 +319,20 @@ export function GamesApp() {
           );
       }
     });
-  }, [tabGames, onlyFavorite, onlyDiscount, selectedTags, sortBy]);
+  }, [
+    tabGames,
+    onlyFavorite,
+    onlyDiscount,
+    selectedMemberIds,
+    minPlayersFilter,
+    sortBy,
+  ]);
 
   const hasActiveFilters =
-    onlyFavorite || onlyDiscount || selectedTags.length > 0;
+    onlyFavorite ||
+    onlyDiscount ||
+    selectedMemberIds.length > 0 ||
+    minPlayersFilter !== null;
 
   return (
     <div className="min-h-screen bg-[#F3F7FD]">
@@ -296,10 +360,15 @@ export function GamesApp() {
               onToggleDiscount={() => setOnlyDiscount((v) => !v)}
               sortBy={sortBy}
               onSortChange={setSortBy}
-              availableTags={availableTags}
-              selectedTags={selectedTags}
-              onToggleTag={handleToggleTag}
-              onClearTags={() => setSelectedTags([])}
+              members={members}
+              selectedMemberIds={selectedMemberIds}
+              onToggleMemberFilter={handleToggleMemberFilter}
+              onClearMemberFilter={() => setSelectedMemberIds([])}
+              minPlayersFilter={minPlayersFilter}
+              onChangeMinPlayers={setMinPlayersFilter}
+              showComingSoon={showComingSoon}
+              onToggleComingSoon={() => setShowComingSoon((v) => !v)}
+              comingSoonCount={comingSoonCount}
             />
 
             {isTabSwitching ? (
@@ -319,7 +388,8 @@ export function GamesApp() {
                     onClick={() => {
                       setOnlyFavorite(false);
                       setOnlyDiscount(false);
-                      setSelectedTags([]);
+                      setSelectedMemberIds([]);
+                      setMinPlayersFilter(null);
                     }}
                     className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-[#DCE8F6] bg-white px-4 py-2 text-xs font-semibold text-[#3B5B7C] shadow-2xs hover:bg-[#F3F8FE]"
                   >
@@ -334,12 +404,12 @@ export function GamesApp() {
                   <GameCard
                     key={game.id}
                     game={game}
-                    selectedTags={selectedTags}
+                    members={members}
                     onToggleFavorite={handleToggleFavorite}
                     onToggleStatus={handleToggleStatus}
+                    onToggleMember={handleToggleMember}
                     onEdit={setEditingGame}
                     onDelete={setDeletingGame}
-                    onTagClick={handleToggleTag}
                   />
                 ))}
               </div>

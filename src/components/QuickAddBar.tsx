@@ -8,6 +8,8 @@ import {
   X,
   Link as LinkIcon,
   MessageSquareText,
+  Minus,
+  Users,
 } from "lucide-react";
 import {
   formatJpy,
@@ -46,6 +48,7 @@ export function QuickAddBar({
   const [selectedCandidate, setSelectedCandidate] =
     useState<SteamSearchCandidate | null>(null);
   const [memo, setMemo] = useState("");
+  const [maxPlayers, setMaxPlayers] = useState<number | null>(null);
   const [targetStatus, setTargetStatus] = useState<GameStatus>(activeTab);
 
   const [candidates, setCandidates] = useState<SteamSearchCandidate[]>([]);
@@ -158,11 +161,13 @@ export function QuickAddBar({
             steamAppId: selectedCandidate.appId,
             status: targetStatus,
             memo,
+            ...(maxPlayers !== null ? { maxPlayers } : {}),
           }
         : {
             input: query.trim(),
             status: targetStatus,
             memo,
+            ...(maxPlayers !== null ? { maxPlayers } : {}),
           };
 
       const res = await fetch("/api/games", {
@@ -192,6 +197,7 @@ export function QuickAddBar({
         setQuery("");
         setSelectedCandidate(null);
         setMemo("");
+        setMaxPlayers(null);
         setCandidates([]);
         setShowDropdown(false);
       }
@@ -424,9 +430,9 @@ export function QuickAddBar({
             </button>
           </div>
 
-          {/* 2行目: 一言メモ（任意）+ モバイル用追加ボタン */}
-          <div className="flex items-center gap-2">
-            <div className="relative flex-1">
+          {/* 2行目: 一言メモ（任意）+ 最大人数ステッパー + モバイル用追加ボタン */}
+          <div className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
+            <div className="relative min-w-0 flex-1">
               <MessageSquareText className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#8BA4BF]" />
               <input
                 type="text"
@@ -438,10 +444,47 @@ export function QuickAddBar({
               />
             </div>
 
+            {/* 最大プレイ人数ステッパー */}
+            <div
+              className="inline-flex h-9 shrink-0 items-center rounded-xl border border-[#DCE8F6] bg-[#FAFDFE] px-0.5 sm:px-1"
+              aria-label="最大プレイ人数設定"
+            >
+              <Users className="ml-1 mr-0.5 hidden h-3.5 w-3.5 text-[#8BA4BF] sm:block" />
+              <button
+                type="button"
+                onClick={() =>
+                  setMaxPlayers((prev) =>
+                    prev === null ? null : prev <= 1 ? null : prev - 1
+                  )
+                }
+                disabled={maxPlayers === null}
+                aria-label="最大人数を減らす"
+                className="flex h-7 w-6 items-center justify-center rounded-lg text-[#5B7896] transition hover:bg-[#EAF3FE] hover:text-[#2B4865] disabled:opacity-30 sm:w-7"
+              >
+                <Minus className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
+              </button>
+              <span className="min-w-[34px] text-center text-xs font-semibold text-[#2B4865] sm:min-w-[44px]">
+                {maxPlayers === null ? "自動" : `${maxPlayers}人`}
+              </span>
+              <button
+                type="button"
+                onClick={() =>
+                  setMaxPlayers((prev) =>
+                    prev === null ? 4 : Math.min(16, prev + 1)
+                  )
+                }
+                disabled={maxPlayers !== null && maxPlayers >= 16}
+                aria-label="最大人数を増やす"
+                className="flex h-7 w-6 items-center justify-center rounded-lg text-[#5B7896] transition hover:bg-[#EAF3FE] hover:text-[#2B4865] disabled:opacity-30 sm:w-7"
+              >
+                <Plus className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
+              </button>
+            </div>
+
             <button
               type="submit"
               disabled={!canSubmit}
-              className="inline-flex h-9 shrink-0 items-center justify-center gap-1 rounded-full bg-gradient-to-r from-[#8BC4FC] to-[#6FAEF6] px-5 text-sm font-semibold text-white shadow-[0_4px_12px_-2px_rgba(111,174,246,0.55)] transition hover:from-[#79B9FB] hover:to-[#5EA2F3] active:scale-[0.98] disabled:cursor-not-allowed disabled:from-[#C7DCF2] disabled:to-[#C7DCF2] disabled:shadow-none lg:hidden"
+              className="inline-flex h-9 shrink-0 items-center justify-center gap-1 rounded-full bg-gradient-to-r from-[#8BC4FC] to-[#6FAEF6] px-4 text-sm font-semibold text-white shadow-[0_4px_12px_-2px_rgba(111,174,246,0.55)] transition hover:from-[#79B9FB] hover:to-[#5EA2F3] active:scale-[0.98] disabled:cursor-not-allowed disabled:from-[#C7DCF2] disabled:to-[#C7DCF2] disabled:shadow-none lg:hidden"
             >
               {isSubmitting ? (
                 <Loader2 className="h-4 w-4 animate-spin" />

@@ -19,6 +19,11 @@ export const games = pgTable("games", {
   status: text("status").$type<GameStatus>().notNull().default("wishlist"),
   memo: text("memo").notNull().default(""),
   playerCount: text("player_count").notNull().default(""),
+  maxPlayers: integer("max_players"),
+  memberIds: jsonb("member_ids")
+    .$type<string[]>()
+    .notNull()
+    .default(["member_1", "member_2", "member_3", "member_4"]),
   isFavorite: boolean("is_favorite").notNull().default(false),
   genres: jsonb("genres").$type<string[]>().notNull().default([]),
   categories: jsonb("categories").$type<string[]>().notNull().default([]),
@@ -28,6 +33,8 @@ export const games = pgTable("games", {
   discountPercent: integer("discount_percent").notNull().default(0),
   comingSoon: boolean("coming_soon").notNull().default(false),
   releaseDateText: text("release_date_text").notNull().default("None"),
+  supportsWindows: boolean("supports_windows").notNull().default(true),
+  supportsMac: boolean("supports_mac").notNull().default(false),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
   priceUpdatedAt: timestamp("price_updated_at").notNull().defaultNow(),

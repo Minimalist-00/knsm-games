@@ -1,22 +1,36 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { X, Loader2, MessageSquareText, Trash2 } from "lucide-react";
+import {
+  X,
+  Loader2,
+  MessageSquareText,
+  Trash2,
+  Users,
+  Minus,
+  Plus,
+} from "lucide-react";
 import type { GameItem } from "@/types/game";
 
 interface EditGameModalProps {
   game: GameItem | null;
   onClose: () => void;
-  onSave: (id: number, memo: string) => Promise<void>;
+  onSave: (
+    id: number,
+    memo: string,
+    maxPlayers: number | null
+  ) => Promise<void>;
 }
 
 export function EditGameModal({ game, onClose, onSave }: EditGameModalProps) {
   const [memo, setMemo] = useState("");
+  const [maxPlayers, setMaxPlayers] = useState<number | null>(null);
   const [isSaving, setIsSaving] = useState(false);
 
   useEffect(() => {
     if (game) {
       setMemo(game.memo);
+      setMaxPlayers(game.maxPlayers ?? null);
     }
   }, [game]);
 
@@ -26,7 +40,7 @@ export function EditGameModal({ game, onClose, onSave }: EditGameModalProps) {
     e.preventDefault();
     setIsSaving(true);
     try {
-      await onSave(game.id, memo);
+      await onSave(game.id, memo, maxPlayers);
       onClose();
     } finally {
       setIsSaving(false);
@@ -51,7 +65,7 @@ export function EditGameModal({ game, onClose, onSave }: EditGameModalProps) {
               id="edit-modal-title"
               className="text-base font-bold text-[#2B4865]"
             >
-              メモを編集
+              メモ・最大人数を編集
             </h3>
             <p className="mt-0.5 text-xs text-[#6B84A0]">{game.title}</p>
           </div>
@@ -66,6 +80,55 @@ export function EditGameModal({ game, onClose, onSave }: EditGameModalProps) {
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">
+          <div className="space-y-1.5">
+            <label className="flex items-center gap-1.5 text-xs font-semibold text-[#4A6887]">
+              <Users className="h-3.5 w-3.5 text-[#7CB9F7]" />
+              最大プレイ人数
+            </label>
+            <div className="flex items-center gap-2">
+              <div className="inline-flex h-10 items-center rounded-2xl border border-[#D8E6F6] bg-[#FAFDFE] px-1.5">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setMaxPlayers((prev) =>
+                      prev === null ? null : prev <= 1 ? null : prev - 1
+                    )
+                  }
+                  disabled={maxPlayers === null}
+                  aria-label="最大人数を減らす"
+                  className="flex h-7 w-7 items-center justify-center rounded-xl text-[#4A6887] transition hover:bg-[#EAF3FE] disabled:opacity-30"
+                >
+                  <Minus className="h-4 w-4" />
+                </button>
+                <span className="min-w-[72px] text-center text-sm font-semibold text-[#2B4865]">
+                  {maxPlayers === null ? "未設定" : `${maxPlayers}人`}
+                </span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setMaxPlayers((prev) =>
+                      prev === null ? 4 : Math.min(16, prev + 1)
+                    )
+                  }
+                  disabled={maxPlayers !== null && maxPlayers >= 16}
+                  aria-label="最大人数を増やす"
+                  className="flex h-7 w-7 items-center justify-center rounded-xl text-[#4A6887] transition hover:bg-[#EAF3FE] disabled:opacity-30"
+                >
+                  <Plus className="h-4 w-4" />
+                </button>
+              </div>
+              {maxPlayers !== null && (
+                <button
+                  type="button"
+                  onClick={() => setMaxPlayers(null)}
+                  className="text-xs font-medium text-[#6B84A0] underline underline-offset-2 hover:text-[#2B4865]"
+                >
+                  未設定に戻す
+                </button>
+              )}
+            </div>
+          </div>
+
           <div className="space-y-1.5">
             <label
               htmlFor="edit-memo"

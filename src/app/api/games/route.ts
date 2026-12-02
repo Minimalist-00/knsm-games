@@ -3,6 +3,7 @@ import { desc, eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { games, type GameStatus } from "@/db/schema";
 import { extractSteamAppId, fetchSteamAppDetails } from "@/lib/steam";
+import { ALL_MEMBER_IDS } from "@/lib/members";
 
 export async function GET() {
   try {
@@ -28,6 +29,8 @@ interface CreateGameBody {
   status?: GameStatus;
   memo?: string;
   playerCount?: string;
+  maxPlayers?: number | null;
+  memberIds?: string[];
 }
 
 export async function POST(request: NextRequest) {
@@ -100,6 +103,16 @@ export async function POST(request: NextRequest) {
       body.status === "played" ? "played" : "wishlist";
     const memo = typeof body.memo === "string" ? body.memo.trim() : "";
     const playerCount = details.playerCount;
+    const maxPlayers =
+      typeof body.maxPlayers === "number" &&
+      Number.isInteger(body.maxPlayers) &&
+      body.maxPlayers >= 1 &&
+      body.maxPlayers <= 64
+        ? body.maxPlayers
+        : details.maxPlayers;
+    const memberIds = Array.isArray(body.memberIds)
+      ? body.memberIds.filter((id) => ALL_MEMBER_IDS.includes(id))
+      : [...ALL_MEMBER_IDS];
 
     const [inserted] = await db
       .insert(games)
@@ -111,6 +124,8 @@ export async function POST(request: NextRequest) {
         status,
         memo,
         playerCount,
+        maxPlayers,
+        memberIds,
         isFavorite: false,
         genres: details.genres,
         categories: details.categories,
@@ -120,6 +135,8 @@ export async function POST(request: NextRequest) {
         discountPercent: details.discountPercent,
         comingSoon: details.comingSoon,
         releaseDateText: details.releaseDateText,
+        supportsWindows: details.supportsWindows,
+        supportsMac: details.supportsMac,
       })
       .returning();
 

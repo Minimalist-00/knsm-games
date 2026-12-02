@@ -3,7 +3,6 @@
 import { useState } from "react";
 import {
   Star,
-  Tag,
   Percent,
   ArrowUpDown,
   ChevronDown,
@@ -11,14 +10,14 @@ import {
   X,
   CheckCircle2,
   Bookmark,
+  Minus,
+  Plus,
+  Users,
+  Clock,
+  SlidersHorizontal,
 } from "lucide-react";
-import type { GameStatus, SortOption } from "@/types/game";
-
-export interface TagCount {
-  label: string;
-  count: number;
-  kind: "genre" | "category";
-}
+import type { GameStatus, MemberProfile, SortOption } from "@/types/game";
+import { MemberAvatar } from "./MemberAvatar";
 
 interface FilterBarProps {
   activeTab: GameStatus;
@@ -31,10 +30,15 @@ interface FilterBarProps {
   onToggleDiscount: () => void;
   sortBy: SortOption;
   onSortChange: (sort: SortOption) => void;
-  availableTags: TagCount[];
-  selectedTags: string[];
-  onToggleTag: (tag: string) => void;
-  onClearTags: () => void;
+  members: MemberProfile[];
+  selectedMemberIds: string[];
+  onToggleMemberFilter: (memberId: string) => void;
+  onClearMemberFilter: () => void;
+  minPlayersFilter: number | null;
+  onChangeMinPlayers: (value: number | null) => void;
+  showComingSoon: boolean;
+  onToggleComingSoon: () => void;
+  comingSoonCount: number;
 }
 
 export function FilterBar({
@@ -48,19 +52,26 @@ export function FilterBar({
   onToggleDiscount,
   sortBy,
   onSortChange,
-  availableTags,
-  selectedTags,
-  onToggleTag,
-  onClearTags,
+  members,
+  selectedMemberIds,
+  onToggleMemberFilter,
+  onClearMemberFilter,
+  minPlayersFilter,
+  onChangeMinPlayers,
+  showComingSoon,
+  onToggleComingSoon,
+  comingSoonCount,
 }: FilterBarProps) {
-  const [isTagPanelOpen, setIsTagPanelOpen] = useState(false);
+  const [isFilterPanelOpen, setIsFilterPanelOpen] = useState(false);
 
-  const genreTags = availableTags.filter((t) => t.kind === "genre");
-  const categoryTags = availableTags.filter((t) => t.kind === "category");
+  const activeAdvancedFilterCount =
+    (selectedMemberIds.length > 0 ? 1 : 0) +
+    (minPlayersFilter !== null ? 1 : 0) +
+    (activeTab === "wishlist" && showComingSoon ? 1 : 0);
 
   return (
-    <div className="space-y-3">
-      {/* 上段: タブ切替 + フィルター & ソート */}
+    <div className="space-y-2.5">
+      {/* 上段: タブ切替 + 1行フィルター & ソート */}
       <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
         {/* リストタブ */}
         <div
@@ -117,9 +128,9 @@ export function FilterBar({
           </button>
         </div>
 
-        {/* フィルター & ソートコントロール（常に1行に収める） */}
+        {/* フィルター & ソートコントロール（常に1行） */}
         <div className="flex flex-nowrap items-center gap-1.5 sm:gap-2">
-          {/* お気に入りトグル（スマホは星アイコンのみ / iPad・PCは文字付き） */}
+          {/* お気に入りトグル */}
           <button
             type="button"
             onClick={onToggleFavorite}
@@ -140,7 +151,7 @@ export function FilterBar({
             <span className="hidden sm:inline">お気に入り</span>
           </button>
 
-          {/* 割引中のみトグル（スマホは%アイコンのみ / iPad・PCは文字付き） */}
+          {/* 割引中のみトグル */}
           <button
             type="button"
             onClick={onToggleDiscount}
@@ -157,23 +168,25 @@ export function FilterBar({
             <span className="hidden sm:inline">割引中</span>
           </button>
 
-          {/* タグパネル開閉ボタン */}
+          {/* 絞り込みパネル開閉ボタン（メンバー・人数・発売前を格納） */}
           <button
             type="button"
-            onClick={() => setIsTagPanelOpen((prev) => !prev)}
-            aria-expanded={isTagPanelOpen}
+            onClick={() => setIsFilterPanelOpen((prev) => !prev)}
+            aria-expanded={isFilterPanelOpen}
             className={`inline-flex h-9 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-2.5 text-xs font-medium transition active:scale-[0.98] sm:gap-1.5 sm:px-3.5 ${
-              isTagPanelOpen || selectedTags.length > 0
+              isFilterPanelOpen || activeAdvancedFilterCount > 0
                 ? "border-[#8EC5FC] bg-[#EAF3FE] text-[#2B5D95] shadow-2xs"
                 : "border-[#DCE8F6] bg-white text-[#5B7896] hover:border-[#A8CCF5] hover:text-[#2B4865]"
             }`}
           >
-            <Tag className="h-3.5 w-3.5" />
+            <SlidersHorizontal className="h-3.5 w-3.5" />
             <span>
-              タグ
-              {selectedTags.length > 0 ? ` (${selectedTags.length})` : ""}
+              絞り込み
+              {activeAdvancedFilterCount > 0
+                ? ` (${activeAdvancedFilterCount})`
+                : ""}
             </span>
-            {isTagPanelOpen ? (
+            {isFilterPanelOpen ? (
               <ChevronUp className="h-3.5 w-3.5" />
             ) : (
               <ChevronDown className="h-3.5 w-3.5" />
@@ -198,125 +211,141 @@ export function FilterBar({
         </div>
       </div>
 
-      {/* 選択中タグのクイック表示 */}
-      {selectedTags.length > 0 && !isTagPanelOpen && (
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span className="text-xs text-[#6B84A0]">絞り込み中:</span>
-          {selectedTags.map((tag) => (
-            <button
-              key={tag}
-              type="button"
-              onClick={() => onToggleTag(tag)}
-              className="inline-flex items-center gap-1 rounded-full bg-[#7CB9F7] px-3 py-1 text-xs font-medium text-white shadow-2xs transition hover:bg-[#66AAF4]"
-            >
-              <span>#{tag}</span>
-              <X className="h-3 w-3" />
-            </button>
-          ))}
-          <button
-            type="button"
-            onClick={onClearTags}
-            className="ml-1 text-xs font-medium text-[#6B84A0] underline underline-offset-2 hover:text-[#2B4865]"
+      {/* 開閉式 絞り込みパネル（メンバー・最大人数・発売前） */}
+      {isFilterPanelOpen && (
+        <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-[#E2ECF7] bg-white px-3.5 py-2.5 shadow-[0_6px_20px_-6px_rgba(120,165,215,0.16)]">
+          {/* メンバーアバター絞り込み */}
+          <div
+            className="flex items-center gap-2"
+            aria-label="参加メンバーで絞り込み"
           >
-            すべて解除
-          </button>
-        </div>
-      )}
-
-      {/* 開閉式タグ一覧パネル */}
-      {isTagPanelOpen && (
-        <div className="rounded-3xl border border-[#E2ECF7] bg-white p-4 shadow-[0_6px_24px_-6px_rgba(120,165,215,0.16)]">
-          <div className="mb-3 flex items-center justify-between">
-            <span className="text-xs font-bold text-[#2B4865]">
-              ジャンル・カテゴリで絞り込み
+            <span className="text-[11px] font-semibold text-[#6B84A0]">
+              メンバー
             </span>
-            {selectedTags.length > 0 && (
+            <div className="flex items-center gap-1.5">
+              {members.map((member) => {
+                const isSelected = selectedMemberIds.includes(member.id);
+                const isAnySelected = selectedMemberIds.length > 0;
+                return (
+                  <MemberAvatar
+                    key={member.id}
+                    member={member}
+                    size="md"
+                    active={isAnySelected ? isSelected : true}
+                    onClick={() => onToggleMemberFilter(member.id)}
+                    title={`${member.name} で絞り込み${
+                      isSelected ? "（選択中）" : ""
+                    }`}
+                  />
+                );
+              })}
+            </div>
+            {selectedMemberIds.length > 0 && (
               <button
                 type="button"
-                onClick={onClearTags}
-                className="inline-flex items-center gap-1 text-xs font-medium text-[#4A89D1] hover:text-[#2B5D95]"
+                onClick={onClearMemberFilter}
+                className="inline-flex items-center gap-0.5 rounded-full bg-[#EFF5FC] px-2 py-0.5 text-[11px] font-medium text-[#4A77A8] hover:bg-[#DCEBFC]"
+                aria-label="メンバー絞り込みを解除"
               >
                 <X className="h-3 w-3" />
-                選択を解除
+                <span>解除</span>
               </button>
             )}
           </div>
 
-          {availableTags.length === 0 ? (
-            <p className="text-xs text-[#8BA4BF]">
-              表示できるタグがまだありません
-            </p>
-          ) : (
-            <div className="space-y-3">
-              {genreTags.length > 0 && (
-                <div>
-                  <p className="mb-1.5 text-[11px] font-semibold tracking-wide text-[#7A92AD]">
-                    ジャンル
-                  </p>
-                  <div className="flex flex-wrap gap-1.5">
-                    {genreTags.map((tag) => {
-                      const active = selectedTags.includes(tag.label);
-                      return (
-                        <button
-                          key={`genre-${tag.label}`}
-                          type="button"
-                          onClick={() => onToggleTag(tag.label)}
-                          className={`inline-flex items-center gap-1 rounded-full border px-3 py-1 text-xs font-medium transition ${
-                            active
-                              ? "border-[#7CB9F7] bg-[#7CB9F7] text-white shadow-2xs"
-                              : "border-[#DCE8F6] bg-white text-[#3B5B7C] hover:border-[#8EC5FC] hover:bg-[#F4F9FF]"
-                          }`}
-                        >
-                          <span>#{tag.label}</span>
-                          <span
-                            className={`text-[10px] ${
-                              active ? "text-white/85" : "text-[#8BA4BF]"
-                            }`}
-                          >
-                            {tag.count}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-
-              {categoryTags.length > 0 && (
-                <div>
-                  <p className="mb-1.5 text-[11px] font-semibold tracking-wide text-[#7A92AD]">
-                    カテゴリ
-                  </p>
-                  <div className="flex flex-wrap gap-1.5">
-                    {categoryTags.map((tag) => {
-                      const active = selectedTags.includes(tag.label);
-                      return (
-                        <button
-                          key={`cat-${tag.label}`}
-                          type="button"
-                          onClick={() => onToggleTag(tag.label)}
-                          className={`inline-flex items-center gap-1 rounded-full border px-3 py-1 text-xs font-medium transition ${
-                            active
-                              ? "border-[#7CB9F7] bg-[#7CB9F7] text-white shadow-2xs"
-                              : "border-[#DCE8F6] bg-white text-[#3B5B7C] hover:border-[#8EC5FC] hover:bg-[#F4F9FF]"
-                          }`}
-                        >
-                          <span>#{tag.label}</span>
-                          <span
-                            className={`text-[10px] ${
-                              active ? "text-white/85" : "text-[#8BA4BF]"
-                            }`}
-                          >
-                            {tag.count}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
+          {/* 最大プレイ人数 −/+ ステッパー + 発売前トグル */}
+          <div className="flex flex-wrap items-center gap-2">
+            <div
+              className="flex items-center gap-1"
+              aria-label="最大プレイ人数で絞り込み"
+            >
+              <div
+                className={`inline-flex h-8 items-center rounded-full border px-1 transition ${
+                  minPlayersFilter !== null
+                    ? "border-[#8EC5FC] bg-[#EAF3FE]"
+                    : "border-[#DCE8F6] bg-[#FAFDFE]"
+                }`}
+              >
+                <Users className="ml-1.5 mr-1 h-3.5 w-3.5 text-[#6B9AD0]" />
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (minPlayersFilter === null) return;
+                    if (minPlayersFilter <= 2) {
+                      onChangeMinPlayers(null);
+                    } else {
+                      onChangeMinPlayers(minPlayersFilter - 1);
+                    }
+                  }}
+                  disabled={minPlayersFilter === null}
+                  aria-label="絞り込み人数を減らす"
+                  className="flex h-6 w-6 items-center justify-center rounded-full text-[#4A6887] transition hover:bg-white hover:text-[#2B4865] disabled:opacity-30"
+                >
+                  <Minus className="h-3.5 w-3.5" />
+                </button>
+                <span
+                  data-testid="player-filter-label"
+                  className="min-w-[82px] px-1 text-center text-xs font-semibold text-[#2B4865]"
+                >
+                  {minPlayersFilter === null
+                    ? "人数: 指定なし"
+                    : `${minPlayersFilter}人以上`}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (minPlayersFilter === null) {
+                      onChangeMinPlayers(2);
+                    } else if (minPlayersFilter < 16) {
+                      onChangeMinPlayers(minPlayersFilter + 1);
+                    }
+                  }}
+                  disabled={minPlayersFilter !== null && minPlayersFilter >= 16}
+                  aria-label="絞り込み人数を増やす"
+                  className="flex h-6 w-6 items-center justify-center rounded-full text-[#4A6887] transition hover:bg-white hover:text-[#2B4865] disabled:opacity-30"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                </button>
+              </div>
+              {minPlayersFilter !== null && (
+                <button
+                  type="button"
+                  onClick={() => onChangeMinPlayers(null)}
+                  aria-label="人数絞り込みをリセット"
+                  className="flex h-6 w-6 items-center justify-center rounded-full bg-[#EFF5FC] text-[#4A77A8] hover:bg-[#DCEBFC]"
+                >
+                  <X className="h-3 w-3" />
+                </button>
               )}
             </div>
-          )}
+
+            {activeTab === "wishlist" && (
+              <button
+                type="button"
+                onClick={onToggleComingSoon}
+                aria-pressed={showComingSoon}
+                className={`inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-2.5 text-xs font-medium transition active:scale-[0.98] ${
+                  showComingSoon
+                    ? "border-amber-300 bg-amber-50 text-amber-700 shadow-2xs"
+                    : "border-[#DCE8F6] bg-[#FAFDFE] text-[#5B7896] hover:border-[#A8CCF5] hover:text-[#2B4865]"
+                }`}
+              >
+                <Clock className="h-3.5 w-3.5" />
+                <span>発売前</span>
+                {comingSoonCount > 0 && (
+                  <span
+                    className={`rounded-full px-1.5 py-0.2 text-[10px] font-semibold ${
+                      showComingSoon
+                        ? "bg-amber-200/70 text-amber-800"
+                        : "bg-[#EFF5FC] text-[#5B7896]"
+                    }`}
+                  >
+                    {comingSoonCount}
+                  </span>
+                )}
+              </button>
+            )}
+          </div>
         </div>
       )}
     </div>

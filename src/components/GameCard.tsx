@@ -13,26 +13,38 @@ import {
   MessageSquareText,
   MoreHorizontal,
 } from "lucide-react";
-import { formatJpy, type GameItem } from "@/types/game";
+import { formatJpy, type GameItem, type MemberProfile } from "@/types/game";
+import { MemberAvatar } from "./MemberAvatar";
+import { PlatformIcons } from "./PlatformIcons";
+
+const EXCLUDED_GENRES = new Set([
+  "インディー",
+  "シングルプレイヤー",
+  "マルチプレイヤー",
+  "MMO",
+  "協力プレイ",
+  "オンライン協力プレイ",
+  "無料プレイ",
+]);
 
 interface GameCardProps {
   game: GameItem;
-  selectedTags: string[];
+  members: MemberProfile[];
   onToggleFavorite: (game: GameItem) => void;
   onToggleStatus: (game: GameItem) => void;
+  onToggleMember: (game: GameItem, memberId: string) => void;
   onEdit: (game: GameItem) => void;
   onDelete: (game: GameItem) => void;
-  onTagClick: (tag: string) => void;
 }
 
 export function GameCard({
   game,
-  selectedTags,
+  members,
   onToggleFavorite,
   onToggleStatus,
+  onToggleMember,
   onEdit,
   onDelete,
-  onTagClick,
 }: GameCardProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -62,12 +74,12 @@ export function GameCard({
 
   const isPlayed = game.status === "played";
 
-  // ジャンルを優先し、カテゴリと合わせて最大4チップ表示（プレイ済みでは非表示）
+  // ジャンルのみ表示（不要なラベルは除外、プレイ済みでは非表示）
   const displayTags = isPlayed
     ? []
-    : Array.from(
-        new Set([...(game.genres ?? []), ...(game.categories ?? [])])
-      ).slice(0, 4);
+    : (game.genres ?? [])
+        .filter((g) => !EXCLUDED_GENRES.has(g))
+        .slice(0, 4);
 
   const hasDiscount =
     !isPlayed &&
@@ -85,7 +97,7 @@ export function GameCard({
       }`}
     >
       {/* 上部: サムネイル (クリックでSteamストアを新規タブで開く) */}
-      <div className="relative aspect-[460/215] w-full overflow-hidden rounded-t-2xl bg-[#EAF1FA] sm:rounded-t-3xl">
+      <div className="relative aspect-video w-full overflow-hidden rounded-t-2xl bg-[#EAF1FA] sm:aspect-[460/215] sm:rounded-t-3xl">
         <a
           href={game.storeUrl}
           target="_blank"
@@ -148,12 +160,18 @@ export function GameCard({
 
       {/* 中段 & 下段 */}
       <div className="flex flex-1 flex-col gap-2 px-2.5 pb-2.5 pt-2 sm:gap-2 sm:px-3.5 sm:pb-3.5 sm:pt-2.5">
-        {/* タイトル + 右上「…」メニュー & 価格/発売日 */}
+        {/* タイトル + OSアイコン + 右上「…」メニュー & 価格/発売日 */}
         <div className="space-y-1">
           <div className="flex items-start justify-between gap-1">
-            <h2 className="line-clamp-2 flex-1 text-[13px] font-bold leading-snug text-[#2B4865] sm:text-[15px]">
-              {game.title}
-            </h2>
+            <div className="flex min-w-0 flex-1 items-start gap-1.5">
+              <h2 className="line-clamp-2 text-[13px] font-bold leading-snug text-[#2B4865] sm:text-[15px]">
+                {game.title}
+              </h2>
+              <PlatformIcons
+                supportsWindows={game.supportsWindows}
+                supportsMac={game.supportsMac}
+              />
+            </div>
 
             {/* 右上「…」アクションメニュー */}
             <div ref={menuRef} className="relative shrink-0">
@@ -231,7 +249,7 @@ export function GameCard({
             </div>
           </div>
 
-          {(!isPlayed || game.playerCount) && (
+          {(!isPlayed || game.maxPlayers !== null || game.playerCount) && (
             <div className="flex flex-wrap items-center justify-between gap-1 sm:gap-2">
               {!isPlayed &&
                 (game.comingSoon ? (
@@ -264,10 +282,12 @@ export function GameCard({
                   </span>
                 ))}
 
-              {game.playerCount && (
+              {(game.maxPlayers !== null || game.playerCount) && (
                 <span className="inline-flex items-center gap-0.5 rounded-full bg-[#EFF5FC] px-1.5 py-0.5 text-[10px] font-medium text-[#46678A] sm:gap-1 sm:px-2.5 sm:text-[11px]">
                   <Users className="h-2.5 w-2.5 text-[#6B9AD0] sm:h-3 sm:w-3" />
-                  {game.playerCount}
+                  {game.maxPlayers !== null
+                    ? `最大${game.maxPlayers}人`
+                    : game.playerCount}
                 </span>
               )}
             </div>
@@ -300,26 +320,44 @@ export function GameCard({
           )}
         </button>
 
-        {/* タグチップ: 白背景＋細いペールブルー枠線＋#記号（プレイ済みでは非表示） */}
+        {/* ジャンルチップ: スマホでは非表示、PC/タブレットで表示（プレイ済みでは非表示） */}
         {displayTags.length > 0 && (
-          <div className="flex flex-wrap gap-1 sm:gap-1.5">
-            {displayTags.map((tag, idx) => {
-              const isSelected = selectedTags.includes(tag);
+          <div className="hidden flex-wrap gap-1.5 sm:flex">
+            {displayTags.map((tag) => (
+              <span
+                key={tag}
+                className="inline-flex rounded-full border border-[#DCE8F6] bg-white px-2.5 py-0.5 text-[11px] font-medium text-[#567494]"
+              >
+                #{tag}
+              </span>
+            ))}
+          </div>
+        )}
+
+        {/* 参加メンバーアバター（スマホでは非表示、PC/タブレットでワンタップON/OFF切替） */}
+        {members.length > 0 && (
+          <div
+            className="hidden items-center gap-1.5 pt-0.5 sm:flex"
+            aria-label={`${game.title}の参加メンバー`}
+          >
+            {members.map((member) => {
+              const active = (
+                game.memberIds ?? [
+                  "member_1",
+                  "member_2",
+                  "member_3",
+                  "member_4",
+                ]
+              ).includes(member.id);
               return (
-                <button
-                  key={tag}
-                  type="button"
-                  onClick={() => onTagClick(tag)}
-                  className={`${
-                    idx >= 2 ? "hidden sm:inline-flex" : "inline-flex"
-                  } rounded-full border px-2 py-0.5 text-[10px] font-medium transition sm:px-2.5 sm:text-[11px] ${
-                    isSelected
-                      ? "border-[#7CB9F7] bg-[#7CB9F7] text-white shadow-2xs"
-                      : "border-[#DCE8F6] bg-white text-[#567494] hover:border-[#8EC5FC] hover:bg-[#F4F9FF] hover:text-[#2B4865]"
-                  }`}
-                >
-                  #{tag}
-                </button>
+                <MemberAvatar
+                  key={member.id}
+                  member={member}
+                  size="sm"
+                  active={active}
+                  onClick={() => onToggleMember(game, member.id)}
+                  title={`${member.name}: ${active ? "参加ON" : "参加OFF"}`}
+                />
               );
             })}
           </div>

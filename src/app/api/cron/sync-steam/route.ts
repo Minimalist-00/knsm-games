@@ -72,6 +72,8 @@ export async function POST(request: NextRequest) {
             discountPercent: details.discountPercent,
             comingSoon: details.comingSoon,
             releaseDateText: details.releaseDateText,
+            supportsWindows: details.supportsWindows,
+            supportsMac: details.supportsMac,
             priceUpdatedAt: now,
             updatedAt: now,
           })

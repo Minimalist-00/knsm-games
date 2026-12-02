@@ -2,10 +2,13 @@ import { NextRequest, NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { games, type GameStatus } from "@/db/schema";
+import { ALL_MEMBER_IDS } from "@/lib/members";
 
 interface PatchGameBody {
   memo?: string;
   playerCount?: string;
+  maxPlayers?: number | null;
+  memberIds?: string[];
   isFavorite?: boolean;
   status?: GameStatus;
 }
@@ -38,6 +41,21 @@ export async function PATCH(
     }
     if (typeof body.playerCount === "string") {
       updates.playerCount = body.playerCount.trim();
+    }
+    if (body.maxPlayers === null) {
+      updates.maxPlayers = null;
+    } else if (
+      typeof body.maxPlayers === "number" &&
+      Number.isInteger(body.maxPlayers) &&
+      body.maxPlayers >= 1 &&
+      body.maxPlayers <= 64
+    ) {
+      updates.maxPlayers = body.maxPlayers;
+    }
+    if (Array.isArray(body.memberIds)) {
+      updates.memberIds = body.memberIds.filter((m) =>
+        ALL_MEMBER_IDS.includes(m)
+      );
     }
     if (typeof body.isFavorite === "boolean") {
       updates.isFavorite = body.isFavorite;
