@@ -8,8 +8,6 @@ import {
   X,
   Link as LinkIcon,
   MessageSquareText,
-  Minus,
-  Users,
 } from "lucide-react";
 import {
   formatJpy,
@@ -54,7 +52,6 @@ export function QuickAddBar({
   const [selectedCandidate, setSelectedCandidate] =
     useState<SteamSearchCandidate | null>(null);
   const [memo, setMemo] = useState("");
-  const [maxPlayers, setMaxPlayers] = useState<number | null>(null);
   const [selectedMemberIds, setSelectedMemberIds] = useState<string[]>([
     ...ALL_MEMBER_IDS,
   ]);
@@ -182,14 +179,12 @@ export function QuickAddBar({
             status: targetStatus,
             memo,
             memberIds: selectedMemberIds,
-            ...(maxPlayers !== null ? { maxPlayers } : {}),
           }
         : {
             input: query.trim(),
             status: targetStatus,
             memo,
             memberIds: selectedMemberIds,
-            ...(maxPlayers !== null ? { maxPlayers } : {}),
           };
 
       const res = await fetch("/api/games", {
@@ -219,7 +214,6 @@ export function QuickAddBar({
         setQuery("");
         setSelectedCandidate(null);
         setMemo("");
-        setMaxPlayers(null);
         setSelectedMemberIds([...ALL_MEMBER_IDS]);
         setCandidates([]);
         setShowDropdown(false);
@@ -285,7 +279,7 @@ export function QuickAddBar({
                   }}
                   placeholder="Steam URL またはゲーム名で検索..."
                   aria-label="Steam URLまたはゲーム名"
-                  className={`h-11 w-full rounded-2xl border border-[#D8E6F6] bg-[#FAFDFE] pl-10 text-sm text-[#2B4865] placeholder:text-[#96ADC6] transition focus:border-[#7CB9F7] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#7CB9F7]/25 ${
+                  className={`h-11 w-full rounded-2xl border border-[#D8E6F6] bg-[#FAFDFE] pl-10 text-base text-[#2B4865] placeholder:text-[#96ADC6] transition focus:border-[#7CB9F7] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#7CB9F7]/25 sm:text-sm ${
                     query ? "pr-24" : "pr-4"
                   }`}
                 />
@@ -427,7 +421,7 @@ export function QuickAddBar({
             </button>
           </div>
 
-          {/* 2行目: 一言メモ（任意）+ 参加メンバー選択 + 最大人数ステッパー + モバイル用追加ボタン */}
+          {/* 2行目: 一言メモ（任意）+ 参加メンバー選択 + モバイル用追加ボタン */}
           <div className="flex flex-wrap items-center gap-2">
             <div className="relative min-w-[140px] flex-1">
               <MessageSquareText className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#8BA4BF]" />
@@ -437,7 +431,7 @@ export function QuickAddBar({
                 onChange={(e) => setMemo(e.target.value)}
                 placeholder="一言メモ（任意）"
                 aria-label="一言メモ"
-                className="h-9 w-full rounded-xl border border-[#DCE8F6] bg-[#FAFDFE] pl-8 pr-3 text-sm text-[#2B4865] placeholder:text-[#96ADC6] transition focus:border-[#7CB9F7] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#7CB9F7]/25"
+                className="h-9 w-full rounded-xl border border-[#DCE8F6] bg-[#FAFDFE] pl-8 pr-3 text-base text-[#2B4865] placeholder:text-[#96ADC6] transition focus:border-[#7CB9F7] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#7CB9F7]/25 sm:text-sm"
               />
             </div>
 
@@ -463,43 +457,6 @@ export function QuickAddBar({
                 })}
               </div>
             )}
-
-            {/* 最大プレイ人数ステッパー */}
-            <div
-              className="inline-flex h-9 shrink-0 items-center rounded-xl border border-[#DCE8F6] bg-[#FAFDFE] px-0.5 sm:px-1"
-              aria-label="最大プレイ人数設定"
-            >
-              <Users className="ml-1 mr-0.5 hidden h-3.5 w-3.5 text-[#8BA4BF] sm:block" />
-              <button
-                type="button"
-                onClick={() =>
-                  setMaxPlayers((prev) =>
-                    prev === null ? null : prev <= 1 ? null : prev - 1
-                  )
-                }
-                disabled={maxPlayers === null}
-                aria-label="最大人数を減らす"
-                className="flex h-7 w-6 items-center justify-center rounded-lg text-[#5B7896] transition hover:bg-[#EAF3FE] hover:text-[#2B4865] disabled:opacity-30 sm:w-7"
-              >
-                <Minus className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
-              </button>
-              <span className="min-w-[34px] text-center text-xs font-semibold text-[#2B4865] sm:min-w-[44px]">
-                {maxPlayers === null ? "自動" : `${maxPlayers}人`}
-              </span>
-              <button
-                type="button"
-                onClick={() =>
-                  setMaxPlayers((prev) =>
-                    prev === null ? 4 : Math.min(16, prev + 1)
-                  )
-                }
-                disabled={maxPlayers !== null && maxPlayers >= 16}
-                aria-label="最大人数を増やす"
-                className="flex h-7 w-6 items-center justify-center rounded-lg text-[#5B7896] transition hover:bg-[#EAF3FE] hover:text-[#2B4865] disabled:opacity-30 sm:w-7"
-              >
-                <Plus className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
-              </button>
-            </div>
 
             <button
               type="submit"
