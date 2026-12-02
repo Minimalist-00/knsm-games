@@ -18,6 +18,21 @@ import { ToastContainer } from "./ToastContainer";
 
 const ALL_MEMBER_IDS = ["member_1", "member_2", "member_3", "member_4"];
 
+function getComingSoonRank(releaseDateText: string): number {
+  const text = (releaseDateText || "").trim();
+  if (
+    !text ||
+    text === "None" ||
+    /発表予定|発売予定|未定|TBA|TBD|To be announced/i.test(text)
+  ) {
+    return 3;
+  }
+  if (/近日登場|近日発売|Coming Soon/i.test(text)) {
+    return 2;
+  }
+  return 1;
+}
+
 export function GamesApp() {
   const [games, setGames] = useState<GameItem[]>([]);
   const [members, setMembers] = useState<MemberProfile[]>([]);
@@ -99,9 +114,6 @@ export function GamesApp() {
     setGames((prev) => [newGame, ...prev]);
     if (newGame.status !== activeTab) {
       setActiveTab(newGame.status);
-    }
-    if (newGame.comingSoon && newGame.status === "wishlist") {
-      setShowComingSoon(true);
     }
   };
 
@@ -213,8 +225,7 @@ export function GamesApp() {
   };
 
   const wishlistCount = useMemo(
-    () =>
-      games.filter((g) => g.status === "wishlist" && !g.comingSoon).length,
+    () => games.filter((g) => g.status === "wishlist").length,
     [games]
   );
   const comingSoonCount = useMemo(
@@ -227,13 +238,13 @@ export function GamesApp() {
     [games]
   );
 
-  // 現在のタブに属するゲーム（発売前ゲームは原則非表示、showComingSoon ON時に発売前を表示）
+  // 現在のタブに属するゲーム（通常は発売前も含めて全件表示。showComingSoon ON時は発売前のみ）
   const tabGames = useMemo(
     () =>
       games.filter((g) => {
         if (g.status !== activeTab) return false;
-        if (activeTab === "wishlist") {
-          return showComingSoon ? g.comingSoon : !g.comingSoon;
+        if (activeTab === "wishlist" && showComingSoon) {
+          return g.comingSoon;
         }
         return true;
       }),
@@ -276,6 +287,18 @@ export function GamesApp() {
     };
 
     return [...result].sort((a, b) => {
+      // 発売前ゲームはどのソート順でも常に一番下に配置
+      if (a.comingSoon !== b.comingSoon) {
+        return a.comingSoon ? 1 : -1;
+      }
+      // 発売前同士: 1.発売日公表済み -> 2.近日登場 -> 3.発表予定/発売予定/None
+      if (a.comingSoon && b.comingSoon) {
+        const rankA = getComingSoonRank(a.releaseDateText);
+        const rankB = getComingSoonRank(b.releaseDateText);
+        if (rankA !== rankB) return rankA - rankB;
+        return a.releaseDateText.localeCompare(b.releaseDateText, "ja");
+      }
+
       switch (sortBy) {
         case "price_asc": {
           const pa = getComparablePrice(a, Number.MAX_SAFE_INTEGER);
