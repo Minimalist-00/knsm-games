@@ -391,7 +391,7 @@ export function QuickAddBar({
                   ? `${currentMember.name} として表示中（クリックで切り替え）`
                   : "メンバーを選択"
               }
-              className="inline-flex items-center gap-2 rounded-full border border-[#E2ECF7] bg-[#FAFDFE] py-1 pl-1.5 pr-2.5 text-xs font-semibold text-[#2B4865] transition hover:border-[#B8D4F4] hover:bg-[#F2F7FE] active:scale-95 sm:pr-3"
+              className="inline-flex items-center gap-2 rounded-full border border-[#E2ECF7] bg-[#FAFDFE] p-1 text-xs font-semibold text-[#2B4865] transition hover:border-[#B8D4F4] hover:bg-[#F2F7FE] active:scale-95"
             >
               {currentMember ? (
                 <>
@@ -410,9 +410,6 @@ export function QuickAddBar({
                     ) : (
                       <span>{currentMember.name.slice(0, 1)}</span>
                     )}
-                  </span>
-                  <span className="max-w-[5rem] truncate text-xs font-bold text-[#2B4865]">
-                    {currentMember.name}
                   </span>
                 </>
               ) : (
