@@ -17,7 +17,6 @@ import {
   Star,
   CheckCircle2,
   Pencil,
-  Users,
   Calendar,
   MessageSquareText,
 } from "lucide-react";
@@ -36,7 +35,7 @@ export type DetailModalTarget =
 interface DiscoverDetailModalProps {
   target: DetailModalTarget | null;
   onClose: () => void;
-  onAddToWishlist: (item: RecommendationItem) => Promise<void>;
+  onAddToWishlist: (item: RecommendationItem) => Promise<void> | void;
   onDismiss: (item: RecommendationItem) => Promise<void>;
   onToggleFavorite?: (game: GameItem) => void;
   onToggleStatus?: (game: GameItem) => Promise<void> | void;
@@ -153,10 +152,30 @@ export function DiscoverDetailModal({
     ? discoverItem.discountPercent
     : wishlistGame!.discountPercent;
   const releaseDateText = discoverItem
-    ? discoverItem.releaseDateText
-    : wishlistGame!.releaseDateText !== "None"
-    ? wishlistGame!.releaseDateText
-    : "";
+    ? discoverItem.releaseDateText || preview?.releaseDateText || ""
+    : preview?.releaseDateText ||
+      (wishlistGame!.releaseDateText !== "None"
+        ? wishlistGame!.releaseDateText
+        : "");
+
+  const displayMatchScore =
+    discoverItem?.matchScore ?? preview?.matchScore ?? null;
+
+  const displayReviewPercent =
+    discoverItem?.reviewScorePercent ??
+    (preview?.reviewSummary && preview.reviewSummary.totalReviews > 0
+      ? Math.round(
+          (preview.reviewSummary.totalPositive /
+            preview.reviewSummary.totalReviews) *
+            100
+        )
+      : null);
+
+  const displayReviewCount =
+    discoverItem?.reviewCount ??
+    (preview?.reviewSummary && preview.reviewSummary.totalReviews > 0
+      ? preview.reviewSummary.totalReviews
+      : null);
 
   const hasDiscount =
     !comingSoon &&
@@ -235,40 +254,28 @@ export function DiscoverDetailModal({
         <div className="flex items-start justify-between gap-3 border-b border-[#EDF3FA] px-4 py-3.5 sm:px-6 sm:py-4">
           <div className="min-w-0 flex-1">
             <div className="mb-1 flex flex-wrap items-center gap-2">
-              {discoverItem ? (
-                <>
-                  <span className="inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-[#5B9FEF] to-[#4A89DC] px-2.5 py-0.5 text-xs font-bold text-white">
-                    <Sparkles className="h-3 w-3" />
-                    おすすめ {discoverItem.matchScore}%
-                  </span>
-                  {discoverItem.reviewScorePercent !== null && (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-[#EFF5FC] px-2.5 py-0.5 text-xs font-semibold text-[#3B5B7C]">
-                      <ThumbsUp className="h-3 w-3 text-[#5D9FE9]" />
-                      Steam好評率 {discoverItem.reviewScorePercent}%
-                      {discoverItem.reviewCount
-                        ? ` (${discoverItem.reviewCount.toLocaleString()}件)`
-                        : ""}
-                    </span>
-                  )}
-                </>
-              ) : (
-                <>
-                  {wishlistGame!.comingSoon && (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-amber-500 px-2.5 py-0.5 text-xs font-bold text-white">
-                      <Calendar className="h-3 w-3" />
-                      発売前
-                    </span>
-                  )}
-                  {(wishlistGame!.maxPlayers !== null ||
-                    wishlistGame!.playerCount) && (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-[#EFF5FC] px-2.5 py-0.5 text-xs font-semibold text-[#3B5B7C]">
-                      <Users className="h-3 w-3 text-[#5D9FE9]" />
-                      {wishlistGame!.maxPlayers !== null
-                        ? `最大${wishlistGame!.maxPlayers}人`
-                        : wishlistGame!.playerCount}
-                    </span>
-                  )}
-                </>
+              {displayMatchScore !== null && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-[#5B9FEF] to-[#4A89DC] px-2.5 py-0.5 text-xs font-bold text-white">
+                  <Sparkles className="h-3 w-3" />
+                  おすすめ {displayMatchScore}%
+                </span>
+              )}
+
+              {displayReviewPercent !== null && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-[#EFF5FC] px-2.5 py-0.5 text-xs font-semibold text-[#3B5B7C]">
+                  <ThumbsUp className="h-3 w-3 text-[#5D9FE9]" />
+                  Steam好評率 {displayReviewPercent}%
+                  {displayReviewCount
+                    ? ` (${displayReviewCount.toLocaleString()}件)`
+                    : ""}
+                </span>
+              )}
+
+              {wishlistGame?.comingSoon && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-amber-500 px-2.5 py-0.5 text-xs font-bold text-white">
+                  <Calendar className="h-3 w-3" />
+                  発売前
+                </span>
               )}
 
               {releaseDateText && (

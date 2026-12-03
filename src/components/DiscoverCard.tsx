@@ -7,7 +7,7 @@ import { formatJpy, type RecommendationItem } from "@/types/game";
 interface DiscoverCardProps {
   item: RecommendationItem;
   onSelect: (item: RecommendationItem) => void;
-  onAddToWishlist: (item: RecommendationItem) => Promise<void>;
+  onAddToWishlist: (item: RecommendationItem) => Promise<void> | void;
   onDismiss: (item: RecommendationItem) => Promise<void>;
 }
 

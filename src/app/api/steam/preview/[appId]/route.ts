@@ -1,4 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
+import { eq, sql } from "drizzle-orm";
+import { getDb } from "@/db";
+import { recommendationCache } from "@/db/schema";
 import type {
   SteamPreviewData,
   SteamPreviewMovie,
@@ -96,6 +99,56 @@ function cleanSteamReviewBbCode(text: string): string {
     .trim();
 }
 
+async function resolveMatchScore(appId: number): Promise<number | null> {
+  try {
+    const db = getDb();
+    const cached = await db
+      .select({ matchScore: recommendationCache.matchScore })
+      .from(recommendationCache)
+      .where(eq(recommendationCache.steamAppId, appId))
+      .limit(1);
+
+    if (cached.length > 0) {
+      return cached[0].matchScore;
+    }
+
+    const simResult = await db.execute(sql`
+      WITH target AS (
+        SELECT COALESCE(
+          (SELECT embedding FROM candidate_games WHERE steam_app_id = ${appId} AND embedding IS NOT NULL LIMIT 1),
+          (SELECT embedding FROM games WHERE steam_app_id = ${appId} AND embedding IS NOT NULL LIMIT 1)
+        ) AS vec
+      ),
+      sims AS (
+        SELECT (1 - (g.embedding <=> target.vec)) AS sim
+        FROM games g, target
+        WHERE target.vec IS NOT NULL
+          AND g.embedding IS NOT NULL
+          AND g.steam_app_id != ${appId}
+          AND (g.sentiment_score IS NULL OR g.sentiment_score >= -0.2)
+        ORDER BY g.embedding <=> target.vec
+        LIMIT 5
+      )
+      SELECT AVG(sim)::float AS avg_sim FROM sims
+    `);
+
+    const avgSim = Number(
+      (simResult.rows[0] as { avg_sim?: number | null } | undefined)?.avg_sim
+    );
+    if (!Number.isFinite(avgSim) || avgSim <= 0) {
+      return null;
+    }
+
+    return Math.max(
+      60,
+      Math.min(98, Math.round(60 + ((avgSim - 0.55) / 0.3) * 38))
+    );
+  } catch (err) {
+    console.warn("[resolveMatchScore] skipped:", err);
+    return null;
+  }
+}
+
 export async function GET(
   _request: NextRequest,
   context: { params: Promise<{ appId: string }> }
@@ -120,7 +173,7 @@ export async function GET(
       reviewsInput
     )}`;
 
-    const [detailsRes, reviewsRes] = await Promise.all([
+    const [detailsRes, reviewsRes, matchScore] = await Promise.all([
       fetch(detailsUrl, {
         headers: STEAM_HEADERS,
         next: { revalidate: TWENTY_FOUR_HOURS_SEC },
@@ -129,6 +182,7 @@ export async function GET(
         headers: STEAM_HEADERS,
         next: { revalidate: TWENTY_FOUR_HOURS_SEC },
       }).catch(() => null),
+      resolveMatchScore(appId),
     ]);
 
     if (!detailsRes.ok) {
@@ -224,6 +278,7 @@ export async function GET(
       screenshots,
       reviews,
       reviewSummary,
+      matchScore,
     };
 
     return NextResponse.json(

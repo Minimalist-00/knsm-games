@@ -130,4 +130,5 @@ export interface SteamPreviewData {
     totalPositive: number;
     totalReviews: number;
   } | null;
+  matchScore?: number | null;
 }

@@ -23,6 +23,7 @@ import {
   DiscoverDetailModal,
   type DetailModalTarget,
 } from "./DiscoverDetailModal";
+import { AddFromDiscoverModal } from "./AddFromDiscoverModal";
 import { EditGameModal, DeleteConfirmModal } from "./EditGameModal";
 import { FullPageSkeleton, CardGridSkeleton } from "./SkeletonLoader";
 import { ToastContainer } from "./ToastContainer";
@@ -80,6 +81,8 @@ export function GamesApp() {
   const [isRefreshingDiscover, setIsRefreshingDiscover] = useState(false);
   const [isResettingDismissed, setIsResettingDismissed] = useState(false);
   const [selectedDiscoverItem, setSelectedDiscoverItem] =
+    useState<RecommendationItem | null>(null);
+  const [pendingAddFromDiscover, setPendingAddFromDiscover] =
     useState<RecommendationItem | null>(null);
   const [previewWishlistGameId, setPreviewWishlistGameId] = useState<
     number | null
@@ -271,7 +274,15 @@ export function GamesApp() {
     }
   };
 
-  const handleAddDiscoverToWishlist = async (item: RecommendationItem) => {
+  const handleRequestAddFromDiscover = (item: RecommendationItem) => {
+    setPendingAddFromDiscover(item);
+  };
+
+  const handleConfirmAddFromDiscover = async (
+    item: RecommendationItem,
+    memo: string,
+    memberIds: string[]
+  ) => {
     try {
       const res = await fetch("/api/games", {
         method: "POST",
@@ -279,6 +290,8 @@ export function GamesApp() {
         body: JSON.stringify({
           steamAppId: item.steamAppId,
           status: "wishlist",
+          memo,
+          memberIds,
         }),
       });
 
@@ -693,7 +706,7 @@ export function GamesApp() {
                         key={item.steamAppId}
                         item={item}
                         onSelect={setSelectedDiscoverItem}
-                        onAddToWishlist={handleAddDiscoverToWishlist}
+                        onAddToWishlist={handleRequestAddFromDiscover}
                         onDismiss={handleDismissDiscover}
                       />
                     ))}
@@ -798,11 +811,18 @@ export function GamesApp() {
           setSelectedDiscoverItem(null);
           setPreviewWishlistGameId(null);
         }}
-        onAddToWishlist={handleAddDiscoverToWishlist}
+        onAddToWishlist={handleRequestAddFromDiscover}
         onDismiss={handleDismissDiscover}
         onToggleFavorite={handleToggleFavorite}
         onToggleStatus={handleToggleStatus}
         onEditGame={setEditingGame}
+      />
+
+      <AddFromDiscoverModal
+        item={pendingAddFromDiscover}
+        members={members}
+        onClose={() => setPendingAddFromDiscover(null)}
+        onConfirm={handleConfirmAddFromDiscover}
       />
 
       <EditGameModal
