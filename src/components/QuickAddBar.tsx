@@ -20,6 +20,7 @@ import {
   type SteamSearchCandidate,
 } from "@/types/game";
 import { MemberAvatar } from "./MemberAvatar";
+import { BgmPlayer } from "./BgmPlayer";
 import {
   ALL_MEMBER_IDS,
   MEMBERS,
@@ -32,6 +33,7 @@ interface QuickAddBarProps {
   members: MemberProfile[];
   currentMemberId: string | null;
   onOpenMemberSelect: () => void;
+  bgmSuspended?: boolean;
   onGameAdded: (game: GameItem) => void;
   onNotify: (type: "success" | "error" | "info", message: string) => void;
 }
@@ -56,6 +58,7 @@ export function QuickAddBar({
   members,
   currentMemberId,
   onOpenMemberSelect,
+  bgmSuspended = false,
   onGameAdded,
   onNotify,
 }: QuickAddBarProps) {
@@ -309,7 +312,8 @@ export function QuickAddBar({
           </div>
 
           {/* 右上: Steamウィッシュリストメニュー ＋ 現在のメンバー切り替えボタン */}
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2">
+            <BgmPlayer suspended={bgmSuspended} />
             <div ref={wishlistMenuRef} className="relative">
               <button
                 type="button"
