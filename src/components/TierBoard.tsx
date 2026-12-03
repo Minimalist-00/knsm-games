@@ -39,10 +39,13 @@ import {
   GripVertical,
   HelpCircle,
   Loader2,
+  RotateCcw,
   ThumbsDown,
   X,
 } from "lucide-react";
-import type { GameItem, GameTier } from "@/types/game";
+import type { GameItem, GameTier, MemberProfile } from "@/types/game";
+import { ALL_MEMBER_IDS } from "@/lib/members";
+import { MemberAvatar } from "./MemberAvatar";
 
 export interface TierUpdateItem {
   id: number;
@@ -52,6 +55,7 @@ export interface TierUpdateItem {
 
 export interface TierBoardProps {
   games: GameItem[];
+  members: MemberProfile[];
   onGamesTierChange: (updates: TierUpdateItem[]) => void;
   onNotify?: (type: "success" | "error" | "info", message: string) => void;
 }
@@ -121,7 +125,7 @@ const TIER_ROWS: ReadonlyArray<{
     containerId: "tier-C",
     label: "クソゲー",
     bgStyle: "#B6ADC8",
-    description: "地雷・合わなかった・逆にネタになった枠",
+    description: "もう二度とやらない",
     isKusoge: true,
     isSmallText: true,
   },
@@ -411,21 +415,21 @@ function DroppableTierRow({
 
       <SortableContext items={itemIds} strategy={rectSortingStrategy}>
         <div
-          className={`flex min-h-[84px] flex-1 flex-wrap content-start gap-2 p-2.5 transition-colors sm:min-h-[96px] ${
-            activeHighlight ? "ring-2 ring-inset ring-[#68A8F2]/50" : ""
-          }`}
+          className={`flex min-h-[84px] flex-1 gap-2 p-2.5 transition-colors sm:min-h-[96px] ${
+            itemIds.length === 0
+              ? "items-center justify-center"
+              : "flex-wrap content-start"
+          } ${activeHighlight ? "ring-2 ring-inset ring-[#68A8F2]/50" : ""}`}
         >
           {itemIds.length === 0 ? (
-            <div className="flex min-h-[60px] w-full items-center justify-center text-xs text-[#9BB0C7]">
+            <span className="text-xs text-[#9BB0C7]">
               ここにゲームをドロップ
-            </div>
+            </span>
           ) : (
             itemIds.map((id) => {
               const game = gameMap.get(id);
               if (!game) return null;
-              return (
-                <SortableTierTile key={id} game={game} />
-              );
+              return <SortableTierTile key={id} game={game} />;
             })
           )}
         </div>
@@ -436,12 +440,14 @@ function DroppableTierRow({
 
 interface DroppableUnassignedAreaProps {
   itemIds: number[];
+  totalMemberGames: number;
   gameMap: Map<number, GameItem>;
   isHighlighted: boolean;
 }
 
 function DroppableUnassignedArea({
   itemIds,
+  totalMemberGames,
   gameMap,
   isHighlighted,
 }: DroppableUnassignedAreaProps) {
@@ -468,18 +474,24 @@ function DroppableUnassignedArea({
       </div>
 
       <SortableContext items={itemIds} strategy={rectSortingStrategy}>
-        <div className="flex min-h-[84px] flex-wrap content-start gap-2 p-2.5 sm:min-h-[96px]">
+        <div
+          className={`flex min-h-[84px] gap-2 p-2.5 sm:min-h-[96px] ${
+            itemIds.length === 0
+              ? "items-center justify-center"
+              : "flex-wrap content-start"
+          }`}
+        >
           {itemIds.length === 0 ? (
-            <div className="flex min-h-[60px] w-full items-center justify-center text-xs text-[#8BA2BC]">
-              未分類のゲームはありません
-            </div>
+            <span className="text-xs text-[#8BA2BC]">
+              {totalMemberGames === 0
+                ? "このメンバー構成のプレイ済みゲームはありません"
+                : "未分類のゲームはありません"}
+            </span>
           ) : (
             itemIds.map((id) => {
               const game = gameMap.get(id);
               if (!game) return null;
-              return (
-                <SortableTierTile key={id} game={game} />
-              );
+              return <SortableTierTile key={id} game={game} />;
             })
           )}
         </div>
@@ -490,11 +502,31 @@ function DroppableUnassignedArea({
 
 export function TierBoard({
   games,
+  members,
   onGamesTierChange,
   onNotify,
 }: TierBoardProps) {
+  const [selectedMemberIds, setSelectedMemberIds] = useState<string[]>(() => [
+    ...ALL_MEMBER_IDS,
+  ]);
+
+  const memberFilteredGames = useMemo(() => {
+    const selectedSet = new Set(selectedMemberIds);
+    return games.filter((game) => {
+      const rawIds =
+        game.memberIds && game.memberIds.length > 0
+          ? game.memberIds
+          : ALL_MEMBER_IDS;
+      const uniqueIds = Array.from(new Set(rawIds));
+      return (
+        uniqueIds.length === selectedSet.size &&
+        uniqueIds.every((id) => selectedSet.has(id))
+      );
+    });
+  }, [games, selectedMemberIds]);
+
   const [containers, setContainers] = useState<ContainerMap>(() =>
-    buildContainersFromGames(games)
+    buildContainersFromGames(memberFilteredGames)
   );
   const [activeId, setActiveId] = useState<number | null>(null);
   const [overContainerId, setOverContainerId] = useState<ContainerId | null>(
@@ -517,18 +549,18 @@ export function TierBoard({
 
   const gameMap = useMemo(() => {
     const map = new Map<number, GameItem>();
-    for (const game of games) {
+    for (const game of memberFilteredGames) {
       map.set(game.id, game);
     }
     return map;
-  }, [games]);
+  }, [memberFilteredGames]);
 
   useEffect(() => {
     if (isDraggingRef.current) return;
-    const rebuilt = buildContainersFromGames(games);
+    const rebuilt = buildContainersFromGames(memberFilteredGames);
     containersRef.current = rebuilt;
     setContainers(rebuilt);
-  }, [games]);
+  }, [memberFilteredGames]);
 
   useEffect(() => {
     return () => {
@@ -672,14 +704,32 @@ export function TierBoard({
 
   const captureGameSnapshot = useCallback(() => {
     const map = new Map<number, { tier: GameTier | null; tierOrder: number }>();
-    for (const game of games) {
+    for (const game of memberFilteredGames) {
       map.set(game.id, {
         tier: game.tier ?? null,
         tierOrder: game.tierOrder ?? 0,
       });
     }
     return map;
-  }, [games]);
+  }, [memberFilteredGames]);
+
+  const handleToggleMember = useCallback((memberId: string) => {
+    setSelectedMemberIds((prev) => {
+      if (prev.includes(memberId)) {
+        if (prev.length <= 1) return prev;
+        return prev.filter((id) => id !== memberId);
+      }
+      const nextSet = new Set([...prev, memberId]);
+      return ALL_MEMBER_IDS.filter((id) => nextSet.has(id));
+    });
+  }, []);
+
+  const handleResetMembers = useCallback(() => {
+    setSelectedMemberIds([...ALL_MEMBER_IDS]);
+  }, []);
+
+  const isAllMembersSelected =
+    selectedMemberIds.length === ALL_MEMBER_IDS.length;
 
   const handleDragStart = useCallback(
     (event: DragStartEvent) => {
@@ -857,16 +907,64 @@ export function TierBoard({
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2 px-0.5">
-        <button
-          type="button"
-          data-testid="tier-tips-button"
-          onClick={() => setIsTipsOpen(true)}
-          className="inline-flex items-center gap-1 rounded-full border border-[#DCE8F6] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#4A6887] shadow-2xs transition hover:border-[#8EC5FC] hover:bg-[#EAF3FE] hover:text-[#2B5D95] active:scale-[0.98]"
-        >
-          <HelpCircle className="h-3.5 w-3.5 text-[#4A89DC]" aria-hidden="true" />
-          <span>迷った時は？</span>
-        </button>
+      <div className="flex flex-wrap items-center justify-between gap-2.5 px-0.5">
+        <div className="flex flex-wrap items-center gap-2.5">
+          {/* 誰とやったゲームかでTier表を切り替え（初期状態: 4人全員ON） */}
+          <div
+            data-testid="tier-member-filter"
+            aria-label="メンバー構成でTier表を切り替え"
+            className="inline-flex flex-wrap items-center gap-2 rounded-full border border-[#DCE8F6] bg-white px-3 py-1.5 shadow-2xs"
+          >
+            <span className="text-[11px] font-semibold text-[#5E7896]">
+              メンバー
+            </span>
+            <div className="flex items-center gap-2">
+              {members.map((member) => {
+                const isOn = selectedMemberIds.includes(member.id);
+                return (
+                  <MemberAvatar
+                    key={member.id}
+                    member={member}
+                    size="sm"
+                    active={isOn}
+                    onClick={() => handleToggleMember(member.id)}
+                    title={`${member.name}: ${
+                      isOn ? "参加中（クリックで除外）" : "除外中（クリックで追加）"
+                    }`}
+                  />
+                );
+              })}
+            </div>
+            <span
+              data-testid="tier-filtered-count"
+              className="rounded-full bg-[#EFF5FC] px-2 py-0.5 text-[11px] font-bold text-[#3B5978]"
+            >
+              {memberFilteredGames.length}本
+            </span>
+            {!isAllMembersSelected && (
+              <button
+                type="button"
+                data-testid="tier-member-reset"
+                onClick={handleResetMembers}
+                title="4人全員に戻す"
+                className="inline-flex items-center gap-1 rounded-full border border-[#DCE8F6] bg-[#FAFDFE] px-2 py-0.5 text-[11px] font-medium text-[#5B7896] transition hover:border-[#8EC5FC] hover:bg-[#EAF3FE] hover:text-[#2B5D95]"
+              >
+                <RotateCcw className="h-3 w-3" aria-hidden="true" />
+                <span>全員</span>
+              </button>
+            )}
+          </div>
+
+          <button
+            type="button"
+            data-testid="tier-tips-button"
+            onClick={() => setIsTipsOpen(true)}
+            className="inline-flex items-center gap-1 rounded-full border border-[#DCE8F6] bg-white px-3 py-1.5 text-xs font-semibold text-[#4A6887] shadow-2xs transition hover:border-[#8EC5FC] hover:bg-[#EAF3FE] hover:text-[#2B5D95] active:scale-[0.98]"
+          >
+            <HelpCircle className="h-3.5 w-3.5 text-[#4A89DC]" aria-hidden="true" />
+            <span>迷った時は？</span>
+          </button>
+        </div>
 
         <div
           className="flex min-h-[24px] items-center gap-1.5 text-xs font-medium"
@@ -919,6 +1017,7 @@ export function TierBoard({
 
         <DroppableUnassignedArea
           itemIds={containers["tier-unassigned"]}
+          totalMemberGames={memberFilteredGames.length}
           gameMap={gameMap}
           isHighlighted={
             activeId !== null && overContainerId === "tier-unassigned"
@@ -940,18 +1039,18 @@ export function TierBoard({
           data-testid="tier-tips-modal"
         >
           <div
-            className="w-full max-w-md overflow-hidden rounded-3xl border border-[#D8E7F6] bg-white shadow-[0_20px_50px_-12px_rgba(30,53,80,0.35)]"
+            className="w-full max-w-xl overflow-hidden rounded-3xl border border-[#D8E7F6] bg-white shadow-[0_24px_60px_-12px_rgba(30,53,80,0.38)]"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between border-b border-[#E7F0FA] bg-[#F8FBFF] px-5 py-3.5">
-              <div className="flex items-center gap-2">
+            <div className="flex items-center justify-between border-b border-[#E7F0FA] bg-[#F8FBFF] px-6 py-4">
+              <div className="flex items-center gap-2.5">
                 <HelpCircle
-                  className="h-5 w-5 text-[#4A89DC]"
+                  className="h-6 w-6 text-[#4A89DC]"
                   aria-hidden="true"
                 />
                 <h3
                   id="tier-tips-modal-title"
-                  className="text-sm font-bold text-[#2B4865] sm:text-base"
+                  className="text-base font-bold text-[#2B4865] sm:text-lg"
                 >
                   迷った時は？（ランク付けの目安）
                 </h3>
@@ -960,21 +1059,21 @@ export function TierBoard({
                 type="button"
                 onClick={() => setIsTipsOpen(false)}
                 aria-label="閉じる"
-                className="flex h-7 w-7 items-center justify-center rounded-full text-[#7A94B0] transition hover:bg-[#EAF3FE] hover:text-[#2B4865]"
+                className="flex h-8 w-8 items-center justify-center rounded-full text-[#7A94B0] transition hover:bg-[#EAF3FE] hover:text-[#2B4865]"
               >
-                <X className="h-4 w-4" />
+                <X className="h-5 w-5" />
               </button>
             </div>
 
-            <div className="space-y-2.5 p-5">
+            <div className="space-y-3 p-6">
               {TIER_ROWS.map((row) => (
                 <div
                   key={row.tier}
-                  className="flex items-center gap-3 rounded-2xl border border-[#EAF1FA] bg-[#FAFDFE] p-2.5"
+                  className="flex items-center gap-4 rounded-2xl border border-[#EAF1FA] bg-[#FAFDFE] p-3.5"
                 >
                   <span
                     style={{ background: row.bgStyle }}
-                    className={`inline-flex h-9 w-22 shrink-0 items-center justify-center gap-1 rounded-xl border border-black/10 px-2 text-xs font-extrabold ${
+                    className={`inline-flex h-11 w-24 shrink-0 items-center justify-center gap-1.5 rounded-xl border border-black/10 px-2.5 text-xs font-extrabold sm:w-28 sm:text-sm ${
                       row.isGod
                         ? "text-[#3B2500]"
                         : row.isKusoge
@@ -984,30 +1083,30 @@ export function TierBoard({
                   >
                     {row.isGod && (
                       <Crown
-                        className="h-3.5 w-3.5 text-[#78350F]"
+                        className="h-4 w-4 text-[#78350F]"
                         aria-hidden="true"
                       />
                     )}
                     {row.isKusoge && (
                       <ThumbsDown
-                        className="h-3.5 w-3.5 text-[#4B3F63]"
+                        className="h-4 w-4 text-[#4B3F63]"
                         aria-hidden="true"
                       />
                     )}
                     <span>{row.label}</span>
                   </span>
-                  <p className="text-xs leading-relaxed text-[#3B5978] sm:text-[13px]">
+                  <p className="text-sm font-bold leading-relaxed text-[#2B4865] sm:text-[15px]">
                     {row.description}
                   </p>
                 </div>
               ))}
             </div>
 
-            <div className="flex justify-end border-t border-[#E7F0FA] bg-[#F8FBFF] px-5 py-3">
+            <div className="flex justify-end border-t border-[#E7F0FA] bg-[#F8FBFF] px-6 py-3.5">
               <button
                 type="button"
                 onClick={() => setIsTipsOpen(false)}
-                className="rounded-full bg-[#4A89DC] px-4 py-1.5 text-xs font-semibold text-white shadow-xs transition hover:bg-[#3B78CA]"
+                className="rounded-full bg-[#4A89DC] px-5 py-2 text-sm font-semibold text-white shadow-xs transition hover:bg-[#3B78CA]"
               >
                 閉じる
               </button>

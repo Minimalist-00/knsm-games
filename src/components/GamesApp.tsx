@@ -993,6 +993,7 @@ export function GamesApp() {
               ) : (
                 <TierBoard
                   games={playedGames}
+                  members={members}
                   onGamesTierChange={handleGamesTierChange}
                   onNotify={notify}
                 />
