@@ -23,7 +23,10 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const syncResult = await syncCandidatePool({ mode: "incremental" });
+    const syncResult = await syncCandidatePool({
+      mode: "cron",
+      maxNewEmbeds: 125,
+    });
     const recommendations = await refreshRecommendations();
 
     return NextResponse.json({

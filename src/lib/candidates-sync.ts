@@ -1,6 +1,6 @@
 import { inArray, isNotNull, sql } from "drizzle-orm";
 import { getDb } from "@/db";
-import { candidateGames } from "@/db/schema";
+import { candidateGames, recommendationCache } from "@/db/schema";
 import { buildGameEmbeddingText, embedTexts } from "./gemini";
 
 const STEAM_HEADERS = {
@@ -236,27 +236,77 @@ function resolveHeaderImage(item: SteamBrowseItem, appId: number): string {
 }
 
 export interface SyncCandidatesResult {
-  mode: "full" | "incremental";
+  mode: "full" | "incremental" | "cron";
   collectedAppIds: number;
   filteredCount: number;
   upsertedCount: number;
   newlyEmbeddedCount: number;
   totalPoolCount: number;
+  cachePriceRefreshedCount?: number;
+}
+
+/**
+ * recommendation_cache 内の候補ゲームの最新価格・割引率のみを高速リフレッシュする
+ */
+async function refreshCachedCandidatePrices(
+  log: (msg: string) => void
+): Promise<number> {
+  const db = getDb();
+  const cachedRows = await db
+    .select({ steamAppId: recommendationCache.steamAppId })
+    .from(recommendationCache);
+  if (cachedRows.length === 0) return 0;
+
+  const ids = cachedRows.map((r) => r.steamAppId);
+  const items = await fetchSteamBrowseItems(ids, 50);
+  const now = new Date();
+  let updated = 0;
+
+  for (const item of items) {
+    if (!item.appid || !item.success) continue;
+    const isFree = Boolean(item.is_free);
+    const po = item.best_purchase_option;
+    const priceInitial = isFree
+      ? 0
+      : parseCentsToJpy(po?.original_price_in_cents ?? po?.final_price_in_cents);
+    const priceFinal = isFree ? 0 : parseCentsToJpy(po?.final_price_in_cents);
+    const discountPercent = isFree ? 0 : (po?.discount_pct ?? 0);
+
+    await db
+      .update(candidateGames)
+      .set({
+        isFree,
+        priceInitial,
+        priceFinal,
+        discountPercent,
+        updatedAt: now,
+      })
+      .where(sql`${candidateGames.steamAppId} = ${item.appid}`);
+    updated++;
+  }
+
+  log(`[syncCandidatePool] Refreshed prices for ${updated} cached items`);
+  return updated;
 }
 
 export async function syncCandidatePool(options?: {
-  mode?: "full" | "incremental";
+  mode?: "full" | "incremental" | "cron";
   maxPoolSize?: number;
+  maxNewEmbeds?: number;
   log?: (msg: string) => void;
 }): Promise<SyncCandidatesResult> {
   const mode = options?.mode ?? "full";
   const maxPoolSize = options?.maxPoolSize ?? 2000;
+  const maxNewEmbeds = options?.maxNewEmbeds;
   const log = options?.log ?? ((msg: string) => console.log(msg));
+  const db = getDb();
 
   log(`[syncCandidatePool] Starting in ${mode} mode...`);
   const tagMap = await fetchJapaneseTagMap();
 
+  let cachePriceRefreshedCount = 0;
   let collectedIds: number[] = [];
+
   if (mode === "full") {
     const [popularIds, topRatedIds, recentIds] = await Promise.all([
       fetchStoreSearchAppIds("_ASC", 14, 100),
@@ -266,14 +316,68 @@ export async function syncCandidatePool(options?: {
     collectedIds = Array.from(
       new Set([...popularIds, ...topRatedIds, ...recentIds])
     );
+  } else if (mode === "cron") {
+    const [{ embeddedCount }] = await db
+      .select({
+        embeddedCount: sql<number>`count(*)::int`,
+      })
+      .from(candidateGames)
+      .where(isNotNull(candidateGames.embedding));
+
+    if (embeddedCount < 1700) {
+      const [recentIds, popularIds, topRatedIds] = await Promise.all([
+        fetchStoreSearchAppIds("Released_DESC", 2, 100),
+        fetchStoreSearchAppIds("_ASC", 10, 100),
+        fetchStoreSearchAppIds("Reviews_DESC", 10, 100),
+      ]);
+      collectedIds = Array.from(
+        new Set([...recentIds, ...popularIds, ...topRatedIds])
+      );
+    } else {
+      const recentIds = await fetchStoreSearchAppIds("Released_DESC", 2, 100);
+      collectedIds = Array.from(new Set(recentIds));
+    }
+
+    // 既に embedding 済みかつ直近6日以内に更新済みの AppID を事前除外し、最大300件に制限
+    if (collectedIds.length > 0) {
+      const sixDaysAgoMs = Date.now() - 6 * 24 * 60 * 60 * 1000;
+      const skipSet = new Set<number>();
+      for (let i = 0; i < collectedIds.length; i += 500) {
+        const sliceIds = collectedIds.slice(i, i + 500);
+        const existingRows = await db
+          .select({
+            steamAppId: candidateGames.steamAppId,
+            updatedAt: candidateGames.updatedAt,
+          })
+          .from(candidateGames)
+          .where(
+            sql`${inArray(candidateGames.steamAppId, sliceIds)} AND ${isNotNull(
+              candidateGames.embedding
+            )}`
+          );
+        for (const r of existingRows) {
+          if (r.updatedAt && r.updatedAt.getTime() >= sixDaysAgoMs) {
+            skipSet.add(r.steamAppId);
+          }
+        }
+      }
+      collectedIds = collectedIds
+        .filter((id) => !skipSet.has(id))
+        .slice(0, 300);
+    }
+
+    cachePriceRefreshedCount = await refreshCachedCandidatePrices(log);
   } else {
     const recentIds = await fetchStoreSearchAppIds("Released_DESC", 2, 100);
     collectedIds = Array.from(new Set(recentIds));
   }
 
-  log(`[syncCandidatePool] Collected ${collectedIds.length} unique AppIDs`);
+  log(`[syncCandidatePool] Target AppIDs to inspect: ${collectedIds.length}`);
 
-  const rawItems = await fetchSteamBrowseItems(collectedIds, 50);
+  const rawItems =
+    collectedIds.length > 0
+      ? await fetchSteamBrowseItems(collectedIds, 50)
+      : [];
   const nowSec = Math.floor(Date.now() / 1000);
   const oneYearAgoSec = nowSec - 365 * 24 * 60 * 60;
   const halfYearAgoSec = nowSec - 180 * 24 * 60 * 60;
@@ -322,7 +426,8 @@ export async function syncCandidatePool(options?: {
 
     // 好評率 70% 以上、かつ十分なレビュー数（新作は緩和）
     if (reviewScorePercent < 70) continue;
-    const minReviews = mode === "incremental" || isVeryRecent ? 5 : 25;
+    const minReviews =
+      mode === "incremental" || mode === "cron" || isVeryRecent ? 5 : 25;
     if (reviewCount < minReviews) continue;
 
     const tagNames = (item.tags ?? [])
@@ -387,7 +492,6 @@ export async function syncCandidatePool(options?: {
 
   log(`[syncCandidatePool] Filtered candidates: ${candidates.length}`);
 
-  const db = getDb();
   const existingEmbeddedSet = new Set<number>();
   const freshMetaSet = new Set<number>();
   const oneDayAgoMs = Date.now() - 24 * 60 * 60 * 1000;
@@ -416,16 +520,20 @@ export async function syncCandidatePool(options?: {
     }
   }
 
-  const needEmbedding = candidates.filter(
+  const needEmbeddingAll = candidates.filter(
     (c) => !existingEmbeddedSet.has(c.steamAppId)
   );
+  const needEmbedding =
+    typeof maxNewEmbeds === "number" && maxNewEmbeds >= 0
+      ? needEmbeddingAll.slice(0, maxNewEmbeds)
+      : needEmbeddingAll;
   const alreadyEmbedded = candidates.filter(
     (c) =>
       existingEmbeddedSet.has(c.steamAppId) && !freshMetaSet.has(c.steamAppId)
   );
 
   log(
-    `[syncCandidatePool] Already embedded: ${existingEmbeddedSet.size} (meta refresh: ${alreadyEmbedded.length}), Need embedding: ${needEmbedding.length}`
+    `[syncCandidatePool] Already embedded: ${existingEmbeddedSet.size} (meta refresh: ${alreadyEmbedded.length}), Need embedding: ${needEmbedding.length}/${needEmbeddingAll.length}`
   );
 
   // 既存ベクトルありの候補はメタデータ（価格・割引・レビュー等）のみ更新
@@ -555,5 +663,6 @@ export async function syncCandidatePool(options?: {
     upsertedCount: candidates.length,
     newlyEmbeddedCount,
     totalPoolCount: cnt,
+    cachePriceRefreshedCount,
   };
 }

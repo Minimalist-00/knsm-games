@@ -1,9 +1,9 @@
-name: Weekly Co-op Candidates & Recommendations Sync
+name: Thu/Fri Co-op Candidates & Recommendations Sync
 
 on:
   schedule:
-    # 毎週日曜 日本時間 04:00 (UTC 土曜 19:00)
-    - cron: "0 19 * * 6"
+    # 毎週 木・金 日本時間 06:00 (UTC 水・木 21:00) - 土曜のゲーム会前に新作・価格・おすすめを更新
+    - cron: "0 21 * * 3,4"
   workflow_dispatch:
 
 jobs:
