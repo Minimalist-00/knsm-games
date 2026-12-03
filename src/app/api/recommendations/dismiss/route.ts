@@ -11,6 +11,7 @@ import {
   refreshRecommendations,
   type DiscoverFilterParam,
 } from "@/lib/recommendations";
+import { parseTagCategoriesParam } from "@/lib/tag-categories";
 
 export const maxDuration = 60;
 
@@ -100,6 +101,9 @@ export async function DELETE(request: NextRequest) {
     const filterRaw = request.nextUrl.searchParams.get("filter");
     const filter: DiscoverFilterParam =
       filterRaw === "recent" || filterRaw === "discount" ? filterRaw : "all";
+    const categories = parseTagCategoriesParam(
+      request.nextUrl.searchParams.get("categories")
+    );
 
     const db = getDb();
 
@@ -124,6 +128,7 @@ export async function DELETE(request: NextRequest) {
         offset: 0,
         limit: 24,
         filter,
+        categories,
       });
       return NextResponse.json({ ok: true, steamAppId: appId, ...page });
     }
@@ -134,6 +139,7 @@ export async function DELETE(request: NextRequest) {
       offset: 0,
       limit: 24,
       filter,
+      categories,
     });
     return NextResponse.json({ ok: true, ...page });
   } catch (error) {

@@ -93,6 +93,12 @@ export function GamesApp() {
   const [isDiscoverLoadingMore, setIsDiscoverLoadingMore] = useState(false);
   const [discoverFilter, setDiscoverFilter] =
     useState<DiscoverFilterOption>("all");
+  const [discoverTagCategories, setDiscoverTagCategories] = useState<
+    TagCategoryId[]
+  >([]);
+  const [discoverCategoryCounts, setDiscoverCategoryCounts] = useState<
+    Record<TagCategoryId, number> | null
+  >(null);
   const [isRefreshingDiscover, setIsRefreshingDiscover] = useState(false);
   const [isDismissedModalOpen, setIsDismissedModalOpen] = useState(false);
   const [selectedDiscoverItem, setSelectedDiscoverItem] =
@@ -150,6 +156,7 @@ export function GamesApp() {
     async (options: {
       offset: number;
       filter: DiscoverFilterOption;
+      categories: TagCategoryId[];
       append: boolean;
     }) => {
       if (options.append) {
@@ -163,6 +170,9 @@ export function GamesApp() {
           limit: String(DISCOVER_PAGE_SIZE),
           filter: options.filter,
         });
+        if (options.categories.length > 0) {
+          params.set("categories", options.categories.join(","));
+        }
         const res = await fetch(`/api/recommendations?${params.toString()}`, {
           cache: "no-store",
         });
@@ -172,6 +182,7 @@ export function GamesApp() {
           totalCount?: number;
           hasMore?: boolean;
           nextOffset?: number;
+          categoryCounts?: Record<TagCategoryId, number>;
         };
         const items = data.recommendations ?? [];
 
@@ -185,6 +196,9 @@ export function GamesApp() {
           setRecommendations(items);
         }
 
+        if (data.categoryCounts) {
+          setDiscoverCategoryCounts(data.categoryCounts);
+        }
         setDiscoverHasMore(Boolean(data.hasMore));
         setDiscoverNextOffset(data.nextOffset ?? options.offset + items.length);
         setHasLoadedDiscover(true);
@@ -249,6 +263,7 @@ export function GamesApp() {
           void fetchRecommendationsPage({
             offset: discoverNextOffset,
             filter: discoverFilter,
+            categories: discoverTagCategories,
             append: true,
           });
         }
@@ -263,6 +278,7 @@ export function GamesApp() {
     discoverHasMore,
     discoverNextOffset,
     discoverFilter,
+    discoverTagCategories,
     isDiscoverLoading,
     isDiscoverLoadingMore,
     fetchRecommendationsPage,
@@ -281,6 +297,7 @@ export function GamesApp() {
       void fetchRecommendationsPage({
         offset: 0,
         filter: discoverFilter,
+        categories: discoverTagCategories,
         append: false,
       });
     }
@@ -296,6 +313,42 @@ export function GamesApp() {
     void fetchRecommendationsPage({
       offset: 0,
       filter: nextFilter,
+      categories: discoverTagCategories,
+      append: false,
+    });
+  };
+
+  const handleToggleDiscoverTagCategory = (categoryId: TagCategoryId) => {
+    const next = discoverTagCategories.includes(categoryId)
+      ? discoverTagCategories.filter((id) => id !== categoryId)
+      : [...discoverTagCategories, categoryId];
+    setDiscoverTagCategories(next);
+    void fetchRecommendationsPage({
+      offset: 0,
+      filter: discoverFilter,
+      categories: next,
+      append: false,
+    });
+  };
+
+  const handleClearDiscoverTagCategories = () => {
+    if (discoverTagCategories.length === 0) return;
+    setDiscoverTagCategories([]);
+    void fetchRecommendationsPage({
+      offset: 0,
+      filter: discoverFilter,
+      categories: [],
+      append: false,
+    });
+  };
+
+  const handleResetAllDiscoverFilters = () => {
+    setDiscoverFilter("all");
+    setDiscoverTagCategories([]);
+    void fetchRecommendationsPage({
+      offset: 0,
+      filter: "all",
+      categories: [],
       append: false,
     });
   };
@@ -394,8 +447,12 @@ export function GamesApp() {
     if (isRefreshingDiscover) return;
     setIsRefreshingDiscover(true);
     try {
+      const params = new URLSearchParams({ filter: discoverFilter });
+      if (discoverTagCategories.length > 0) {
+        params.set("categories", discoverTagCategories.join(","));
+      }
       const res = await fetch(
-        `/api/recommendations/refresh?filter=${discoverFilter}`,
+        `/api/recommendations/refresh?${params.toString()}`,
         {
           method: "POST",
         }
@@ -406,9 +463,13 @@ export function GamesApp() {
         totalCount?: number;
         hasMore?: boolean;
         nextOffset?: number;
+        categoryCounts?: Record<TagCategoryId, number>;
       };
       const items = data.recommendations ?? [];
       setRecommendations(items);
+      if (data.categoryCounts) {
+        setDiscoverCategoryCounts(data.categoryCounts);
+      }
       setDiscoverHasMore(Boolean(data.hasMore));
       setDiscoverNextOffset(data.nextOffset ?? items.length);
       setHasLoadedDiscover(true);
@@ -426,6 +487,9 @@ export function GamesApp() {
         steamAppId: String(item.steamAppId),
         filter: discoverFilter,
       });
+      if (discoverTagCategories.length > 0) {
+        params.set("categories", discoverTagCategories.join(","));
+      }
       const res = await fetch(
         `/api/recommendations/dismiss?${params.toString()}`,
         {
@@ -438,9 +502,13 @@ export function GamesApp() {
         totalCount?: number;
         hasMore?: boolean;
         nextOffset?: number;
+        categoryCounts?: Record<TagCategoryId, number>;
       };
       const items = data.recommendations ?? [];
       setRecommendations(items);
+      if (data.categoryCounts) {
+        setDiscoverCategoryCounts(data.categoryCounts);
+      }
       setDiscoverHasMore(Boolean(data.hasMore));
       setDiscoverNextOffset(data.nextOffset ?? items.length);
       setHasLoadedDiscover(true);
@@ -843,6 +911,10 @@ export function GamesApp() {
               onChangePlayedViewMode={setPlayedViewMode}
               discoverFilter={discoverFilter}
               onChangeDiscoverFilter={handleChangeDiscoverFilter}
+              discoverTagCategories={discoverTagCategories}
+              discoverCategoryCounts={discoverCategoryCounts}
+              onToggleDiscoverTagCategory={handleToggleDiscoverTagCategory}
+              onClearDiscoverTagCategories={handleClearDiscoverTagCategories}
               onRefreshDiscover={handleRefreshDiscover}
               isRefreshingDiscover={isRefreshingDiscover}
               onOpenDismissedList={() => setIsDismissedModalOpen(true)}
@@ -855,14 +927,15 @@ export function GamesApp() {
                 <div className="flex flex-col items-center justify-center rounded-3xl border border-dashed border-[#D3E2F4] bg-white/85 px-6 py-16 text-center shadow-[0_6px_24px_-6px_rgba(120,165,215,0.12)]">
                   <Sparkles className="mb-2 h-6 w-6 text-[#6FAEF6]" />
                   <p className="text-sm font-medium text-[#5B7896]">
-                    {discoverFilter !== "all"
+                    {discoverFilter !== "all" || discoverTagCategories.length > 0
                       ? "この条件に一致するおすすめゲームがありません"
                       : "現在表示できるおすすめゲームがありません。「再計算」または「非表示一覧」をお試しください。"}
                   </p>
-                  {discoverFilter !== "all" && (
+                  {(discoverFilter !== "all" ||
+                    discoverTagCategories.length > 0) && (
                     <button
                       type="button"
-                      onClick={() => handleChangeDiscoverFilter("all")}
+                      onClick={handleResetAllDiscoverFilters}
                       className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-[#DCE8F6] bg-white px-4 py-2 text-xs font-semibold text-[#3B5B7C] shadow-2xs hover:bg-[#F3F8FE]"
                     >
                       <RotateCcw className="h-3.5 w-3.5" />

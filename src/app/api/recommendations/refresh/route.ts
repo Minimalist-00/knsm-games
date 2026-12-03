@@ -4,6 +4,7 @@ import {
   refreshRecommendations,
   type DiscoverFilterParam,
 } from "@/lib/recommendations";
+import { parseTagCategoriesParam } from "@/lib/tag-categories";
 
 export const maxDuration = 60;
 
@@ -12,12 +13,16 @@ export async function POST(request: NextRequest) {
     const filterRaw = request.nextUrl.searchParams.get("filter");
     const filter: DiscoverFilterParam =
       filterRaw === "recent" || filterRaw === "discount" ? filterRaw : "all";
+    const categories = parseTagCategoriesParam(
+      request.nextUrl.searchParams.get("categories")
+    );
 
     await refreshRecommendations();
     const page = await getPaginatedRecommendations({
       offset: 0,
       limit: 24,
       filter,
+      categories,
     });
 
     return NextResponse.json({

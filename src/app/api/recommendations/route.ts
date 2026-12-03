@@ -3,6 +3,7 @@ import {
   getPaginatedRecommendations,
   type DiscoverFilterParam,
 } from "@/lib/recommendations";
+import { parseTagCategoriesParam } from "@/lib/tag-categories";
 
 function parseFilter(raw: string | null): DiscoverFilterParam {
   if (raw === "recent" || raw === "discount") return raw;
@@ -18,8 +19,14 @@ export async function GET(request: NextRequest) {
     const limit =
       Number.isFinite(limitRaw) && limitRaw > 0 ? Math.min(60, limitRaw) : 24;
     const filter = parseFilter(searchParams.get("filter"));
+    const categories = parseTagCategoriesParam(searchParams.get("categories"));
 
-    const result = await getPaginatedRecommendations({ offset, limit, filter });
+    const result = await getPaginatedRecommendations({
+      offset,
+      limit,
+      filter,
+      categories,
+    });
     return NextResponse.json(result);
   } catch (error) {
     console.error("[GET /api/recommendations]", error);

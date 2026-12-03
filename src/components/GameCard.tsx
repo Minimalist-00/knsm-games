@@ -138,9 +138,15 @@ export function GameCard({
               className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
             />
             <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#1E3550]/25 via-transparent to-[#1E3550]/15 opacity-70 transition-opacity group-hover:opacity-90" />
-            <span className="pointer-events-none absolute bottom-2 right-2 hidden items-center gap-1 rounded-full bg-[#1E3550]/65 px-2.5 py-0.5 text-[11px] font-medium text-white/95 opacity-0 backdrop-blur-xs transition-opacity group-hover:opacity-100 sm:flex">
-              詳細を見る
-            </span>
+            {game.reviewSummary && (
+              <div className="pointer-events-none absolute bottom-1.5 right-1.5 sm:bottom-2 sm:right-2">
+                <ReviewSummaryBadge
+                  reviewSummary={game.reviewSummary}
+                  reviewPercent={game.reviewPercent}
+                  reviewCount={game.reviewCount}
+                />
+              </div>
+            )}
           </button>
         ) : (
           <a
@@ -399,16 +405,6 @@ export function GameCard({
                 </span>
               )}
             </button>
-          )}
-
-          {!isPlayed && game.reviewSummary && (
-            <div className="flex flex-wrap items-center gap-1 pt-0.5">
-              <ReviewSummaryBadge
-                reviewSummary={game.reviewSummary}
-                reviewPercent={game.reviewPercent}
-                reviewCount={game.reviewCount}
-              />
-            </div>
           )}
         </div>
 

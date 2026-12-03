@@ -78,6 +78,10 @@ interface FilterBarProps {
   // Discover 用コントロール
   discoverFilter: DiscoverFilterOption;
   onChangeDiscoverFilter: (value: DiscoverFilterOption) => void;
+  discoverTagCategories: TagCategoryId[];
+  discoverCategoryCounts: Partial<Record<TagCategoryId, number>> | null;
+  onToggleDiscoverTagCategory: (id: TagCategoryId) => void;
+  onClearDiscoverTagCategories: () => void;
   onRefreshDiscover: () => void;
   isRefreshingDiscover: boolean;
   onOpenDismissedList: () => void;
@@ -112,11 +116,17 @@ export function FilterBar({
   onChangePlayedViewMode,
   discoverFilter,
   onChangeDiscoverFilter,
+  discoverTagCategories,
+  discoverCategoryCounts,
+  onToggleDiscoverTagCategory,
+  onClearDiscoverTagCategories,
   onRefreshDiscover,
   isRefreshingDiscover,
   onOpenDismissedList,
 }: FilterBarProps) {
   const [isFilterPanelOpen, setIsFilterPanelOpen] = useState(false);
+  const [isDiscoverFilterPanelOpen, setIsDiscoverFilterPanelOpen] =
+    useState(false);
 
   const handleCycleVoteFilter = () => {
     if (voteFilter === "all") {
@@ -290,8 +300,36 @@ export function FilterBar({
               })}
             </div>
 
-            {/* 再計算 & 非表示をリセット */}
-            <div className="flex items-center gap-2">
+            {/* 絞り込み & 再計算 & 非表示をリセット */}
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                data-testid="discover-filter-toggle"
+                onClick={() => setIsDiscoverFilterPanelOpen((prev) => !prev)}
+                aria-expanded={isDiscoverFilterPanelOpen}
+                className={`inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-3 text-xs font-medium transition active:scale-[0.98] ${
+                  isDiscoverFilterPanelOpen || discoverTagCategories.length > 0
+                    ? "border-[#8EC5FC] bg-[#EAF3FE] text-[#2B5D95] shadow-2xs"
+                    : "border-[#DCE8F6] bg-white text-[#5B7896] hover:border-[#A8CCF5] hover:text-[#2B4865]"
+                }`}
+              >
+                <SlidersHorizontal className="h-3.5 w-3.5" />
+                <span>絞り込み</span>
+                {discoverTagCategories.length > 0 && (
+                  <span
+                    data-testid="discover-filter-active-badge"
+                    className="inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#4A89DC] px-1 text-[10px] font-bold leading-none text-white"
+                  >
+                    {discoverTagCategories.length}
+                  </span>
+                )}
+                {isDiscoverFilterPanelOpen ? (
+                  <ChevronUp className="h-3.5 w-3.5" />
+                ) : (
+                  <ChevronDown className="h-3.5 w-3.5" />
+                )}
+              </button>
+
               <button
                 type="button"
                 onClick={onRefreshDiscover}
@@ -571,6 +609,18 @@ export function FilterBar({
               onClearCategories={onClearTagCategories}
             />
           )}
+        </div>
+      )}
+
+      {/* 開閉式 絞り込みパネル（おすすめタブ用: 共通 TagCategoryFilter を再利用） */}
+      {activeTab === "discover" && isDiscoverFilterPanelOpen && (
+        <div className="rounded-2xl border border-[#E2ECF7] bg-white px-3.5 py-3 shadow-[0_6px_20px_-6px_rgba(120,165,215,0.16)]">
+          <TagCategoryFilter
+            counts={discoverCategoryCounts}
+            selectedCategories={discoverTagCategories}
+            onToggleCategory={onToggleDiscoverTagCategory}
+            onClearCategories={onClearDiscoverTagCategories}
+          />
         </div>
       )}
     </div>

@@ -16,6 +16,11 @@ import {
   fetchJapaneseTagMap,
   fetchSteamBrowseItems,
 } from "./candidates-sync";
+import {
+  countGamesByTagCategory,
+  matchesSelectedTagCategories,
+  type TagCategoryId,
+} from "./tag-categories";
 
 const MAX_CACHE_ITEMS = 500;
 
@@ -26,6 +31,7 @@ export interface PaginatedRecommendationsResult {
   totalCount: number;
   hasMore: boolean;
   nextOffset: number;
+  categoryCounts: Record<TagCategoryId, number>;
 }
 
 function l2Normalize(vec: number[]): number[] {
@@ -768,10 +774,12 @@ export async function getPaginatedRecommendations(options?: {
   offset?: number;
   limit?: number;
   filter?: DiscoverFilterParam;
+  categories?: TagCategoryId[];
 }): Promise<PaginatedRecommendationsResult> {
   const offset = Math.max(0, Math.floor(options?.offset ?? 0));
   const limit = Math.max(1, Math.min(60, Math.floor(options?.limit ?? 24)));
   const filter: DiscoverFilterParam = options?.filter ?? "all";
+  const categories = options?.categories ?? [];
   const db = getDb();
 
   // キャッシュが完全に空のときだけ自動計算を実行
@@ -791,6 +799,7 @@ export async function getPaginatedRecommendations(options?: {
         totalCount: 0,
         hasMore: false,
         nextOffset: 0,
+        categoryCounts: countGamesByTagCategory([]),
       };
     }
   }
@@ -802,28 +811,6 @@ export async function getPaginatedRecommendations(options?: {
       : filter === "discount"
       ? sql`AND c.is_free = false AND c.discount_percent > 0`
       : sql``;
-
-  const countResult = await db.execute(sql`
-    SELECT count(*)::int AS "totalCount"
-    FROM recommendation_cache r
-    INNER JOIN candidate_games c ON c.steam_app_id = r.steam_app_id
-    WHERE r.steam_app_id NOT IN (SELECT steam_app_id FROM games)
-      AND r.steam_app_id NOT IN (SELECT steam_app_id FROM dismissed_recommendations)
-      ${filterCondition}
-  `);
-
-  const totalCount = Number(
-    (countResult.rows[0] as { totalCount?: number } | undefined)?.totalCount ?? 0
-  );
-
-  if (totalCount === 0 || offset >= totalCount) {
-    return {
-      recommendations: [],
-      totalCount,
-      hasMore: false,
-      nextOffset: offset,
-    };
-  }
 
   const rowsResult = await db.execute(sql`
     SELECT
@@ -852,11 +839,29 @@ export async function getPaginatedRecommendations(options?: {
       AND r.steam_app_id NOT IN (SELECT steam_app_id FROM dismissed_recommendations)
       ${filterCondition}
     ORDER BY r.match_score DESC, c.review_count DESC NULLS LAST, r.steam_app_id ASC
-    LIMIT ${limit}
-    OFFSET ${offset}
   `);
 
-  const recommendations = rowsResult.rows.map(mapRowToRecommendationItem);
+  const allFiltered = rowsResult.rows.map(mapRowToRecommendationItem);
+  const categoryCounts = countGamesByTagCategory(allFiltered);
+  const matched =
+    categories.length > 0
+      ? allFiltered.filter((item) =>
+          matchesSelectedTagCategories(item, categories)
+        )
+      : allFiltered;
+
+  const totalCount = matched.length;
+  if (totalCount === 0 || offset >= totalCount) {
+    return {
+      recommendations: [],
+      totalCount,
+      hasMore: false,
+      nextOffset: offset,
+      categoryCounts,
+    };
+  }
+
+  const recommendations = matched.slice(offset, offset + limit);
   const nextOffset = offset + recommendations.length;
   const hasMore = nextOffset < totalCount;
 
@@ -865,6 +870,7 @@ export async function getPaginatedRecommendations(options?: {
     totalCount,
     hasMore,
     nextOffset,
+    categoryCounts,
   };
 }
 

@@ -1,4 +1,8 @@
-import type { GameItem } from "@/types/game";
+export interface TaggableGame {
+  userTags?: string[] | null;
+  tags?: string[] | null;
+  genres?: string[] | null;
+}
 
 export type TagCategoryId =
   | "roguelike"
@@ -147,6 +151,26 @@ export const TAG_CATEGORIES: readonly TagCategoryDefinition[] = [
   },
 ] as const;
 
+const TAG_CATEGORY_ID_SET = new Set<string>(
+  TAG_CATEGORIES.map((category) => category.id)
+);
+
+export function isTagCategoryId(value: string): value is TagCategoryId {
+  return TAG_CATEGORY_ID_SET.has(value);
+}
+
+export function parseTagCategoriesParam(raw: string | null): TagCategoryId[] {
+  if (!raw) return [];
+  const seen = new Set<TagCategoryId>();
+  for (const part of raw.split(",")) {
+    const trimmed = part.trim();
+    if (trimmed && isTagCategoryId(trimmed)) {
+      seen.add(trimmed);
+    }
+  }
+  return Array.from(seen);
+}
+
 const MAX_USER_TAGS = 20;
 
 const NORMALIZED_KEYWORDS_BY_CATEGORY: Record<TagCategoryId, readonly string[]> =
@@ -160,12 +184,11 @@ const NORMALIZED_KEYWORDS_BY_CATEGORY: Record<TagCategoryId, readonly string[]> 
     {} as Record<TagCategoryId, readonly string[]>
   );
 
-function extractNormalizedTerms(
-  game: Pick<GameItem, "userTags" | "genres">
-): string[] {
+function extractNormalizedTerms(game: TaggableGame): string[] {
   const userTags = (game.userTags ?? []).slice(0, MAX_USER_TAGS);
+  const tags = (game.tags ?? []).slice(0, MAX_USER_TAGS);
   const genres = game.genres ?? [];
-  return [...userTags, ...genres]
+  return [...userTags, ...tags, ...genres]
     .map((term) => term.trim().toLowerCase())
     .filter((term) => term.length > 0);
 }
@@ -187,7 +210,7 @@ function matchesNormalizedTerms(
  * 指定されたゲームが特定のタグカテゴリに一致するか判定する。
  */
 export function matchesTagCategory(
-  game: Pick<GameItem, "userTags" | "genres">,
+  game: TaggableGame,
   categoryId: TagCategoryId
 ): boolean {
   const terms = extractNormalizedTerms(game);
@@ -198,7 +221,7 @@ export function matchesTagCategory(
  * 選択中のタグカテゴリ群のいずれかにゲームが一致するか判定する（未選択時は常に true）。
  */
 export function matchesSelectedTagCategories(
-  game: Pick<GameItem, "userTags" | "genres">,
+  game: TaggableGame,
   selectedIds: TagCategoryId[]
 ): boolean {
   if (selectedIds.length === 0) return true;
@@ -212,7 +235,7 @@ export function matchesSelectedTagCategories(
  * ゲーム配列に対して各タグカテゴリの該当件数を集計する。
  */
 export function countGamesByTagCategory(
-  games: Array<Pick<GameItem, "userTags" | "genres">>
+  games: readonly TaggableGame[]
 ): Record<TagCategoryId, number> {
   const counts: Record<TagCategoryId, number> = {
     roguelike: 0,

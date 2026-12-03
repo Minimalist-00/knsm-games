@@ -6,6 +6,7 @@ export interface ReviewSummaryBadgeProps {
   reviewSummary: string | null;
   reviewPercent?: number | null;
   reviewCount?: number | null;
+  variant?: "overlay" | "pill";
   className?: string;
 }
 
@@ -23,12 +24,20 @@ const REVIEW_TONE_MAP: Record<string, ReviewTone> = {
   圧倒的に不評: "negative",
 };
 
-const TONE_CLASS_MAP: Record<ReviewTone, string> = {
+const PILL_TONE_CLASS_MAP: Record<ReviewTone, string> = {
   overwhelmingly_positive:
     "border-sky-300 bg-sky-50 text-sky-700 ring-1 ring-sky-200/70",
   positive: "border-teal-200 bg-teal-50/90 text-teal-700",
   mixed: "border-amber-200 bg-amber-50 text-amber-700",
   negative: "border-rose-200 bg-rose-50 text-rose-700",
+};
+
+const OVERLAY_TONE_CLASS_MAP: Record<ReviewTone, string> = {
+  overwhelmingly_positive:
+    "bg-[#1E3550]/75 text-white/95 ring-1 ring-sky-300/45 backdrop-blur-xs",
+  positive: "bg-[#1E3550]/70 text-white/95 backdrop-blur-xs",
+  mixed: "bg-[#1E3550]/75 text-white/95 ring-1 ring-amber-300/35 backdrop-blur-xs",
+  negative: "bg-[#1E3550]/75 text-white/95 ring-1 ring-rose-300/40 backdrop-blur-xs",
 };
 
 function buildReviewTooltip(
@@ -53,16 +62,25 @@ function buildReviewTooltip(
   return summary;
 }
 
-function renderToneIcon(tone: ReviewTone) {
+function renderToneIcon(tone: ReviewTone, variant: "overlay" | "pill") {
+  const iconClass =
+    variant === "overlay"
+      ? tone === "mixed"
+        ? "h-2.5 w-2.5 shrink-0 text-amber-300"
+        : tone === "negative"
+          ? "h-2.5 w-2.5 shrink-0 text-rose-300"
+          : "h-2.5 w-2.5 shrink-0 text-sky-300"
+      : "h-3 w-3 shrink-0";
+
   switch (tone) {
     case "overwhelmingly_positive":
-      return <Sparkles className="h-3 w-3 shrink-0" aria-hidden="true" />;
+      return <Sparkles className={iconClass} aria-hidden="true" />;
     case "positive":
-      return <ThumbsUp className="h-3 w-3 shrink-0" aria-hidden="true" />;
+      return <ThumbsUp className={iconClass} aria-hidden="true" />;
     case "mixed":
-      return <Minus className="h-3 w-3 shrink-0" aria-hidden="true" />;
+      return <Minus className={iconClass} aria-hidden="true" />;
     case "negative":
-      return <ThumbsDown className="h-3 w-3 shrink-0" aria-hidden="true" />;
+      return <ThumbsDown className={iconClass} aria-hidden="true" />;
   }
 }
 
@@ -70,6 +88,7 @@ export function ReviewSummaryBadge({
   reviewSummary,
   reviewPercent,
   reviewCount,
+  variant = "overlay",
   className = "",
 }: ReviewSummaryBadgeProps) {
   const normalized = reviewSummary?.trim() ?? "";
@@ -79,14 +98,18 @@ export function ReviewSummaryBadge({
   if (!tone) return null;
 
   const tooltip = buildReviewTooltip(normalized, reviewPercent, reviewCount);
+  const styleClass =
+    variant === "overlay"
+      ? `px-2 py-0.5 text-[10px] font-medium leading-tight ${OVERLAY_TONE_CLASS_MAP[tone]}`
+      : `border px-2 py-0.5 text-[10px] font-medium leading-tight sm:text-[11px] ${PILL_TONE_CLASS_MAP[tone]}`;
 
   return (
     <span
       title={tooltip}
       aria-label={`${normalized}${tooltip !== normalized ? ` ${tooltip}` : ""}`}
-      className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full border px-2 py-0.5 text-[10px] font-medium leading-tight sm:text-[11px] ${TONE_CLASS_MAP[tone]} ${className}`.trim()}
+      className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full ${styleClass} ${className}`.trim()}
     >
-      {renderToneIcon(tone)}
+      {renderToneIcon(tone, variant)}
       <span>{normalized}</span>
     </span>
   );

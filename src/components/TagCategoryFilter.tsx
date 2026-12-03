@@ -2,27 +2,34 @@
 
 import { useMemo } from "react";
 import { Tag, X } from "lucide-react";
-import type { GameItem } from "@/types/game";
 import {
   TAG_CATEGORIES,
   countGamesByTagCategory,
   type TagCategoryId,
+  type TaggableGame,
 } from "@/lib/tag-categories";
 
 export interface TagCategoryFilterProps {
-  games: GameItem[];
+  games?: TaggableGame[];
+  counts?: Partial<Record<TagCategoryId, number>> | null;
   selectedCategories: TagCategoryId[];
   onToggleCategory: (id: TagCategoryId) => void;
   onClearCategories: () => void;
+  title?: string;
 }
 
 export function TagCategoryFilter({
   games,
+  counts,
   selectedCategories,
   onToggleCategory,
   onClearCategories,
+  title = "タグで絞り込み",
 }: TagCategoryFilterProps) {
-  const categoryCounts = useMemo(() => countGamesByTagCategory(games), [games]);
+  const categoryCounts = useMemo(() => {
+    if (counts) return counts;
+    return countGamesByTagCategory(games ?? []);
+  }, [counts, games]);
   const hasSelection = selectedCategories.length > 0;
 
   return (
@@ -34,7 +41,7 @@ export function TagCategoryFilter({
       <div className="mb-2 flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[#5B7896]">
           <Tag className="h-3.5 w-3.5 text-[#7CB9F7]" aria-hidden="true" />
-          <span>タグで絞り込み</span>
+          <span>{title}</span>
         </div>
 
         {hasSelection && (
