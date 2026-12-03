@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import {
   formatJpy,
+  type ActiveTab,
   type GameItem,
   type GameStatus,
   type MemberProfile,
@@ -21,7 +22,7 @@ import { MemberAvatar } from "./MemberAvatar";
 const ALL_MEMBER_IDS = ["member_1", "member_2", "member_3", "member_4"];
 
 interface QuickAddBarProps {
-  activeTab: GameStatus;
+  activeTab: ActiveTab;
   members: MemberProfile[];
   onGameAdded: (game: GameItem) => void;
   onNotify: (type: "success" | "error" | "info", message: string) => void;
@@ -55,7 +56,9 @@ export function QuickAddBar({
   const [selectedMemberIds, setSelectedMemberIds] = useState<string[]>([
     ...ALL_MEMBER_IDS,
   ]);
-  const [targetStatus, setTargetStatus] = useState<GameStatus>(activeTab);
+  const [targetStatus, setTargetStatus] = useState<GameStatus>(
+    activeTab === "played" ? "played" : "wishlist"
+  );
 
   const [candidates, setCandidates] = useState<SteamSearchCandidate[]>([]);
   const [isSearching, setIsSearching] = useState(false);
@@ -66,7 +69,9 @@ export function QuickAddBar({
   const searchAbortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
-    setTargetStatus(activeTab);
+    if (activeTab === "wishlist" || activeTab === "played") {
+      setTargetStatus(activeTab);
+    }
   }, [activeTab]);
 
   useEffect(() => {

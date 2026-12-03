@@ -12,12 +12,16 @@ import {
   Users,
   Clock,
   SlidersHorizontal,
+  Sparkles,
+  RefreshCw,
+  RotateCcw,
 } from "lucide-react";
-import type { GameStatus, MemberProfile, SortOption } from "@/types/game";
+import type { ActiveTab, MemberProfile, SortOption } from "@/types/game";
 import { MemberAvatar } from "./MemberAvatar";
 import { AppleLogoIcon } from "./PlatformIcons";
 
 export type PlayerCountFilterOption = null | 2 | 3 | 4;
+export type DiscoverFilterOption = "all" | "recent" | "discount";
 
 const PLAYER_FILTER_CHOICES: Array<{ value: 2 | 3 | 4; label: string }> = [
   { value: 2, label: "2人" },
@@ -25,13 +29,12 @@ const PLAYER_FILTER_CHOICES: Array<{ value: 2 | 3 | 4; label: string }> = [
   { value: 4, label: "4人" },
 ];
 
-const ALL_MEMBER_IDS = ["member_1", "member_2", "member_3", "member_4"];
-
 interface FilterBarProps {
-  activeTab: GameStatus;
-  onTabChange: (tab: GameStatus) => void;
+  activeTab: ActiveTab;
+  onTabChange: (tab: ActiveTab) => void;
   wishlistCount: number;
   playedCount: number;
+  discoverCount: number | null;
   onlyFavorite: boolean;
   onToggleFavorite: () => void;
   onlyDiscount: boolean;
@@ -48,6 +51,13 @@ interface FilterBarProps {
   showComingSoon: boolean;
   onToggleComingSoon: () => void;
   comingSoonCount: number;
+  // Discover 用コントロール
+  discoverFilter: DiscoverFilterOption;
+  onChangeDiscoverFilter: (value: DiscoverFilterOption) => void;
+  onRefreshDiscover: () => void;
+  isRefreshingDiscover: boolean;
+  onResetDismissed: () => void;
+  isResettingDismissed: boolean;
 }
 
 export function FilterBar({
@@ -55,6 +65,7 @@ export function FilterBar({
   onTabChange,
   wishlistCount,
   playedCount,
+  discoverCount,
   onlyFavorite,
   onToggleFavorite,
   onlyDiscount,
@@ -71,6 +82,12 @@ export function FilterBar({
   showComingSoon,
   onToggleComingSoon,
   comingSoonCount,
+  discoverFilter,
+  onChangeDiscoverFilter,
+  onRefreshDiscover,
+  isRefreshingDiscover,
+  onResetDismissed,
+  isResettingDismissed,
 }: FilterBarProps) {
   const [isFilterPanelOpen, setIsFilterPanelOpen] = useState(false);
 
@@ -84,7 +101,7 @@ export function FilterBar({
 
   return (
     <div className="space-y-2.5">
-      {/* 上段: タブ切替 + 1行フィルター & ソート */}
+      {/* 上段: タブ切替 + コントロール */}
       <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
         {/* リストタブ */}
         <div
@@ -97,16 +114,16 @@ export function FilterBar({
             role="tab"
             aria-selected={activeTab === "wishlist"}
             onClick={() => onTabChange("wishlist")}
-            className={`flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-4 py-2 text-sm font-semibold transition-all sm:flex-none ${
+            className={`flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-2 text-xs font-semibold transition-all sm:flex-none sm:px-4 sm:text-sm ${
               activeTab === "wishlist"
                 ? "bg-gradient-to-r from-[#8BC4FC] to-[#6FAEF6] text-white shadow-[0_4px_12px_-3px_rgba(111,174,246,0.55)]"
                 : "text-[#65809C] hover:bg-[#F3F8FE] hover:text-[#2B4865]"
             }`}
           >
-            <Bookmark className="h-4 w-4" />
+            <Bookmark className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
             <span>やりたい</span>
             <span
-              className={`ml-0.5 rounded-full px-1.5 py-0.5 text-xs ${
+              className={`ml-0.5 rounded-full px-1.5 py-0.5 text-[11px] sm:text-xs ${
                 activeTab === "wishlist"
                   ? "bg-white/25 text-white"
                   : "bg-[#EFF5FC] text-[#5B7896]"
@@ -121,16 +138,16 @@ export function FilterBar({
             role="tab"
             aria-selected={activeTab === "played"}
             onClick={() => onTabChange("played")}
-            className={`flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-4 py-2 text-sm font-semibold transition-all sm:flex-none ${
+            className={`flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-2 text-xs font-semibold transition-all sm:flex-none sm:px-4 sm:text-sm ${
               activeTab === "played"
                 ? "bg-[#3A5A7C] text-white shadow-xs"
                 : "text-[#65809C] hover:bg-[#F3F8FE] hover:text-[#2B4865]"
             }`}
           >
-            <CheckCircle2 className="h-4 w-4" />
+            <CheckCircle2 className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
             <span>プレイ済み</span>
             <span
-              className={`ml-0.5 rounded-full px-1.5 py-0.5 text-xs ${
+              className={`ml-0.5 rounded-full px-1.5 py-0.5 text-[11px] sm:text-xs ${
                 activeTab === "played"
                   ? "bg-white/20 text-white"
                   : "bg-[#EFF5FC] text-[#5B7896]"
@@ -139,90 +156,180 @@ export function FilterBar({
               {playedCount}
             </span>
           </button>
-        </div>
 
-        {/* フィルター & ソートコントロール（常に1行） */}
-        <div className="flex flex-nowrap items-center gap-1.5 sm:gap-2">
-          {/* お気に入りトグル */}
           <button
             type="button"
-            onClick={onToggleFavorite}
-            aria-pressed={onlyFavorite}
-            aria-label="お気に入りで絞り込み"
-            title="お気に入り"
-            className={`inline-flex h-9 w-9 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full border text-xs font-medium transition active:scale-[0.98] sm:w-auto sm:px-3.5 ${
-              onlyFavorite
-                ? "border-[#F4C46D] bg-[#FFF9EC] text-[#9A6712] shadow-2xs"
-                : "border-[#DCE8F6] bg-white text-[#5B7896] hover:border-[#A8CCF5] hover:text-[#2B4865]"
+            role="tab"
+            aria-selected={activeTab === "discover"}
+            onClick={() => onTabChange("discover")}
+            className={`flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-2 text-xs font-semibold transition-all sm:flex-none sm:px-4 sm:text-sm ${
+              activeTab === "discover"
+                ? "bg-gradient-to-r from-[#5B9FEF] to-[#4A89DC] text-white shadow-[0_4px_12px_-3px_rgba(74,137,220,0.5)]"
+                : "text-[#65809C] hover:bg-[#F3F8FE] hover:text-[#2B4865]"
             }`}
           >
-            <Star
-              className={`h-4 w-4 sm:h-3.5 sm:w-3.5 ${
-                onlyFavorite ? "fill-amber-400 text-amber-400" : ""
-              }`}
-            />
-            <span className="hidden sm:inline">お気に入り</span>
-          </button>
-
-          {/* 割引中のみトグル */}
-          <button
-            type="button"
-            onClick={onToggleDiscount}
-            aria-pressed={onlyDiscount}
-            aria-label="割引中で絞り込み"
-            title="割引中"
-            className={`inline-flex h-9 w-9 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full border text-xs font-medium transition active:scale-[0.98] sm:w-auto sm:px-3.5 ${
-              onlyDiscount
-                ? "border-emerald-300 bg-emerald-50 text-emerald-700 shadow-2xs"
-                : "border-[#DCE8F6] bg-white text-[#5B7896] hover:border-[#A8CCF5] hover:text-[#2B4865]"
-            }`}
-          >
-            <Percent className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
-            <span className="hidden sm:inline">割引中</span>
-          </button>
-
-          {/* 絞り込みパネル開閉ボタン（固定テキスト「絞り込み」） */}
-          <button
-            type="button"
-            onClick={() => setIsFilterPanelOpen((prev) => !prev)}
-            aria-expanded={isFilterPanelOpen}
-            className={`inline-flex h-9 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-2.5 text-xs font-medium transition active:scale-[0.98] sm:gap-1.5 sm:px-3.5 ${
-              isFilterPanelOpen || hasAdvancedFilter
-                ? "border-[#8EC5FC] bg-[#EAF3FE] text-[#2B5D95] shadow-2xs"
-                : "border-[#DCE8F6] bg-white text-[#5B7896] hover:border-[#A8CCF5] hover:text-[#2B4865]"
-            }`}
-          >
-            <SlidersHorizontal className="h-3.5 w-3.5" />
-            <span>絞り込み</span>
-            {isFilterPanelOpen ? (
-              <ChevronUp className="h-3.5 w-3.5" />
-            ) : (
-              <ChevronDown className="h-3.5 w-3.5" />
+            <Sparkles className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+            <span>おすすめ</span>
+            {discoverCount !== null && (
+              <span
+                className={`ml-0.5 rounded-full px-1.5 py-0.5 text-[11px] sm:text-xs ${
+                  activeTab === "discover"
+                    ? "bg-white/25 text-white"
+                    : "bg-[#EFF5FC] text-[#5B7896]"
+                }`}
+              >
+                {discoverCount}
+              </span>
             )}
           </button>
-
-          {/* ソート */}
-          <div className="relative ml-auto flex min-w-0 shrink items-center lg:ml-0">
-            <ArrowUpDown className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-[#8BA4BF] sm:left-3" />
-            <select
-              value={sortBy}
-              onChange={(e) => onSortChange(e.target.value as SortOption)}
-              aria-label="並び替え"
-              className="h-9 max-w-full rounded-full border border-[#DCE8F6] bg-white pl-7 pr-2.5 text-xs font-medium text-[#2B4865] transition hover:border-[#A8CCF5] focus:border-[#7CB9F7] focus:outline-none focus:ring-2 focus:ring-[#7CB9F7]/25 sm:pl-8 sm:pr-3.5"
-            >
-              <option value="newest">追加日新しい順</option>
-              <option value="price_asc">価格が安い順</option>
-              <option value="price_desc">価格が高い順</option>
-              <option value="discount_desc">割引率が高い順</option>
-            </select>
-          </div>
         </div>
+
+        {/* 右側コントロール */}
+        {activeTab === "discover" ? (
+          <div className="flex flex-wrap items-center justify-between gap-2 lg:flex-1 lg:justify-end">
+            {/* 簡易フィルターチップ */}
+            <div
+              className="inline-flex items-center gap-1 rounded-full border border-[#DCE8F6] bg-white p-1"
+              role="group"
+              aria-label="おすすめフィルター"
+            >
+              {(
+                [
+                  { id: "all", label: "すべて" },
+                  { id: "recent", label: "最近の新作" },
+                  { id: "discount", label: "割引中" },
+                ] as const
+              ).map((chip) => {
+                const active = discoverFilter === chip.id;
+                return (
+                  <button
+                    key={chip.id}
+                    type="button"
+                    onClick={() => onChangeDiscoverFilter(chip.id)}
+                    aria-pressed={active}
+                    className={`whitespace-nowrap rounded-full px-3 py-1 text-xs font-semibold transition ${
+                      active
+                        ? "bg-[#EAF3FE] text-[#2B5D95] shadow-2xs"
+                        : "text-[#5B7896] hover:text-[#2B4865]"
+                    }`}
+                  >
+                    {chip.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* 再計算 & 非表示をリセット */}
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={onRefreshDiscover}
+                disabled={isRefreshingDiscover}
+                className="inline-flex h-8 items-center gap-1 rounded-full border border-[#DCE8F6] bg-white px-3 text-xs font-medium text-[#3B5B7C] transition hover:border-[#8EC5FC] hover:bg-[#F3F8FE] disabled:opacity-60"
+              >
+                <RefreshCw
+                  className={`h-3.5 w-3.5 ${
+                    isRefreshingDiscover ? "animate-spin" : ""
+                  }`}
+                />
+                <span>{isRefreshingDiscover ? "計算中..." : "再計算"}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={onResetDismissed}
+                disabled={isResettingDismissed}
+                className="inline-flex h-8 items-center gap-1 rounded-full px-2 text-xs font-medium text-[#7A92AD] transition hover:text-[#2B4865] disabled:opacity-60"
+              >
+                <RotateCcw className="h-3 w-3" />
+                <span>非表示をリセット</span>
+              </button>
+            </div>
+          </div>
+        ) : (
+          /* 既存 やりたい / プレイ済み 用フィルター & ソートコントロール（常に1行） */
+          <div className="flex flex-nowrap items-center gap-1.5 sm:gap-2">
+            {/* お気に入りトグル */}
+            <button
+              type="button"
+              onClick={onToggleFavorite}
+              aria-pressed={onlyFavorite}
+              aria-label="お気に入りで絞り込み"
+              title="お気に入り"
+              className={`inline-flex h-9 w-9 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full border text-xs font-medium transition active:scale-[0.98] sm:w-auto sm:px-3.5 ${
+                onlyFavorite
+                  ? "border-[#F4C46D] bg-[#FFF9EC] text-[#9A6712] shadow-2xs"
+                  : "border-[#DCE8F6] bg-white text-[#5B7896] hover:border-[#A8CCF5] hover:text-[#2B4865]"
+              }`}
+            >
+              <Star
+                className={`h-4 w-4 sm:h-3.5 sm:w-3.5 ${
+                  onlyFavorite ? "fill-amber-400 text-amber-400" : ""
+                }`}
+              />
+              <span className="hidden sm:inline">お気に入り</span>
+            </button>
+
+            {/* 割引中のみトグル */}
+            <button
+              type="button"
+              onClick={onToggleDiscount}
+              aria-pressed={onlyDiscount}
+              aria-label="割引中で絞り込み"
+              title="割引中"
+              className={`inline-flex h-9 w-9 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full border text-xs font-medium transition active:scale-[0.98] sm:w-auto sm:px-3.5 ${
+                onlyDiscount
+                  ? "border-emerald-300 bg-emerald-50 text-emerald-700 shadow-2xs"
+                  : "border-[#DCE8F6] bg-white text-[#5B7896] hover:border-[#A8CCF5] hover:text-[#2B4865]"
+              }`}
+            >
+              <Percent className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
+              <span className="hidden sm:inline">割引中</span>
+            </button>
+
+            {/* 絞り込みパネル開閉ボタン（固定テキスト「絞り込み」） */}
+            <button
+              type="button"
+              onClick={() => setIsFilterPanelOpen((prev) => !prev)}
+              aria-expanded={isFilterPanelOpen}
+              className={`inline-flex h-9 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-2.5 text-xs font-medium transition active:scale-[0.98] sm:gap-1.5 sm:px-3.5 ${
+                isFilterPanelOpen || hasAdvancedFilter
+                  ? "border-[#8EC5FC] bg-[#EAF3FE] text-[#2B5D95] shadow-2xs"
+                  : "border-[#DCE8F6] bg-white text-[#5B7896] hover:border-[#A8CCF5] hover:text-[#2B4865]"
+              }`}
+            >
+              <SlidersHorizontal className="h-3.5 w-3.5" />
+              <span>絞り込み</span>
+              {isFilterPanelOpen ? (
+                <ChevronUp className="h-3.5 w-3.5" />
+              ) : (
+                <ChevronDown className="h-3.5 w-3.5" />
+              )}
+            </button>
+
+            {/* ソート */}
+            <div className="relative ml-auto flex min-w-0 shrink items-center lg:ml-0">
+              <ArrowUpDown className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-[#8BA4BF] sm:left-3" />
+              <select
+                value={sortBy}
+                onChange={(e) => onSortChange(e.target.value as SortOption)}
+                aria-label="並び替え"
+                className="h-9 max-w-full rounded-full border border-[#DCE8F6] bg-white pl-7 pr-2.5 text-xs font-medium text-[#2B4865] transition hover:border-[#A8CCF5] focus:border-[#7CB9F7] focus:outline-none focus:ring-2 focus:ring-[#7CB9F7]/25 sm:pl-8 sm:pr-3.5"
+              >
+                <option value="newest">追加日新しい順</option>
+                <option value="price_asc">価格が安い順</option>
+                <option value="price_desc">価格が高い順</option>
+                <option value="discount_desc">割引率が高い順</option>
+              </select>
+            </div>
+          </div>
+        )}
       </div>
 
-      {/* 開閉式 絞り込みパネル（メンバー・人数3択・Mac対応・発売前） */}
-      {isFilterPanelOpen && (
+      {/* 開閉式 絞り込みパネル（やりたい・プレイ済みのみ） */}
+      {activeTab !== "discover" && isFilterPanelOpen && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E2ECF7] bg-white px-3.5 py-3 shadow-[0_6px_20px_-6px_rgba(120,165,215,0.16)]">
-          {/* メンバーアバター絞り込み（初期未選択・クリックで選択） */}
+          {/* メンバーアバター絞り込み */}
           <div
             data-testid="filter-members"
             className="flex items-center gap-2.5"
@@ -252,7 +359,6 @@ export function FilterBar({
 
           {/* プレイ人数3択 + Mac対応トグル + 発売前トグル */}
           <div className="flex flex-wrap items-center gap-2">
-            {/* プレイ人数 3択チップ（再クリックで解除） */}
             <div
               className="inline-flex h-8 items-center gap-0.5 rounded-full border border-[#DCE8F6] bg-[#FAFDFE] p-0.5"
               role="group"
@@ -281,7 +387,6 @@ export function FilterBar({
               })}
             </div>
 
-            {/* Mac対応トグル */}
             <button
               type="button"
               onClick={onToggleOnlyMac}

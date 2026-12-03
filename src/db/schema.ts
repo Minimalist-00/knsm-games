@@ -6,6 +6,9 @@ import {
   boolean,
   jsonb,
   timestamp,
+  real,
+  vector,
+  index,
 } from "drizzle-orm/pg-core";
 
 export type GameStatus = "wishlist" | "played";
@@ -35,6 +38,8 @@ export const games = pgTable("games", {
   releaseDateText: text("release_date_text").notNull().default("None"),
   supportsWindows: boolean("supports_windows").notNull().default(true),
   supportsMac: boolean("supports_mac").notNull().default(false),
+  embedding: vector("embedding", { dimensions: 768 }),
+  sentimentScore: real("sentiment_score"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
   priceUpdatedAt: timestamp("price_updated_at").notNull().defaultNow(),
@@ -42,6 +47,82 @@ export const games = pgTable("games", {
 
 export type Game = typeof games.$inferSelect;
 export type NewGame = typeof games.$inferInsert;
+
+/**
+ * APIレスポンス用: 巨大な embedding ベクトルを除いた公開カラム定義
+ */
+export const gamePublicColumns = {
+  id: games.id,
+  steamAppId: games.steamAppId,
+  title: games.title,
+  headerImage: games.headerImage,
+  storeUrl: games.storeUrl,
+  status: games.status,
+  memo: games.memo,
+  playerCount: games.playerCount,
+  maxPlayers: games.maxPlayers,
+  memberIds: games.memberIds,
+  isFavorite: games.isFavorite,
+  genres: games.genres,
+  categories: games.categories,
+  isFree: games.isFree,
+  priceInitial: games.priceInitial,
+  priceFinal: games.priceFinal,
+  discountPercent: games.discountPercent,
+  comingSoon: games.comingSoon,
+  releaseDateText: games.releaseDateText,
+  supportsWindows: games.supportsWindows,
+  supportsMac: games.supportsMac,
+  sentimentScore: games.sentimentScore,
+  createdAt: games.createdAt,
+  updatedAt: games.updatedAt,
+  priceUpdatedAt: games.priceUpdatedAt,
+};
+
+export const candidateGames = pgTable(
+  "candidate_games",
+  {
+    steamAppId: integer("steam_app_id").primaryKey(),
+    title: text("title").notNull(),
+    headerImage: text("header_image").notNull(),
+    shortDescription: text("short_description").notNull().default(""),
+    genres: jsonb("genres").$type<string[]>().notNull().default([]),
+    categories: jsonb("categories").$type<string[]>().notNull().default([]),
+    tags: jsonb("tags").$type<string[]>().notNull().default([]),
+    reviewScorePercent: integer("review_score_percent"),
+    reviewCount: integer("review_count"),
+    releaseTimestamp: integer("release_timestamp"),
+    releaseDateText: text("release_date_text").notNull().default(""),
+    isFree: boolean("is_free").notNull().default(false),
+    priceInitial: integer("price_initial"),
+    priceFinal: integer("price_final"),
+    discountPercent: integer("discount_percent").notNull().default(0),
+    embedding: vector("embedding", { dimensions: 768 }),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (table) => [
+    index("candidate_games_embedding_hnsw_idx").using(
+      "hnsw",
+      table.embedding.op("vector_cosine_ops")
+    ),
+  ]
+);
+
+export type CandidateGame = typeof candidateGames.$inferSelect;
+export type NewCandidateGame = typeof candidateGames.$inferInsert;
+
+export const dismissedRecommendations = pgTable("dismissed_recommendations", {
+  steamAppId: integer("steam_app_id").primaryKey(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+export const recommendationCache = pgTable("recommendation_cache", {
+  steamAppId: integer("steam_app_id").primaryKey(),
+  matchScore: integer("match_score").notNull(),
+  reason: text("reason").notNull(),
+  matchedSourceTitle: text("matched_source_title"),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+});
 
 export const DEFAULT_LINE_MESSAGE =
   "今週も夜21:30からやるよ！予定ある人は早めに教えて〜🎮";

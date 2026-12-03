@@ -1,0 +1,509 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import {
+  X,
+  Sparkles,
+  Plus,
+  EyeOff,
+  ExternalLink,
+  ThumbsUp,
+  ThumbsDown,
+  Loader2,
+  Play,
+  Clock,
+  ChevronDown,
+  ChevronUp,
+} from "lucide-react";
+import {
+  formatJpy,
+  type RecommendationItem,
+  type SteamPreviewData,
+} from "@/types/game";
+import { HlsVideoPlayer } from "./HlsVideoPlayer";
+
+interface DiscoverDetailModalProps {
+  item: RecommendationItem | null;
+  onClose: () => void;
+  onAddToWishlist: (item: RecommendationItem) => Promise<void>;
+  onDismiss: (item: RecommendationItem) => Promise<void>;
+}
+
+type MediaSelection =
+  | { kind: "movie"; index: number }
+  | { kind: "screenshot"; index: number };
+
+export function DiscoverDetailModal({
+  item,
+  onClose,
+  onAddToWishlist,
+  onDismiss,
+}: DiscoverDetailModalProps) {
+  const [preview, setPreview] = useState<SteamPreviewData | null>(null);
+  const [isLoading, setIsLoading] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [mediaSelection, setMediaSelection] = useState<MediaSelection>({
+    kind: "screenshot",
+    index: 0,
+  });
+  const [expandedReviews, setExpandedReviews] = useState<Record<string, boolean>>({});
+  const [isAdding, setIsAdding] = useState(false);
+  const [isDismissing, setIsDismissing] = useState(false);
+
+  useEffect(() => {
+    if (!item) {
+      setPreview(null);
+      setLoadError(null);
+      return;
+    }
+
+    let cancelled = false;
+    setIsLoading(true);
+    setLoadError(null);
+    setPreview(null);
+    setExpandedReviews({});
+
+    fetch(`/api/steam/preview/${item.steamAppId}`)
+      .then(async (res) => {
+        if (!res.ok) throw new Error("詳細情報の取得に失敗しました");
+        return (await res.json()) as { preview: SteamPreviewData };
+      })
+      .then((data) => {
+        if (cancelled) return;
+        setPreview(data.preview);
+        if (data.preview.movies.length > 0) {
+          setMediaSelection({ kind: "movie", index: 0 });
+        } else {
+          setMediaSelection({ kind: "screenshot", index: 0 });
+        }
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setLoadError(
+          err instanceof Error ? err.message : "詳細情報の取得に失敗しました"
+        );
+      })
+      .finally(() => {
+        if (!cancelled) setIsLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [item]);
+
+  useEffect(() => {
+    if (!item) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    document.addEventListener("keydown", handleKeyDown);
+    return () => document.removeEventListener("keydown", handleKeyDown);
+  }, [item, onClose]);
+
+  if (!item) return null;
+
+  const hasDiscount =
+    !item.isFree &&
+    item.discountPercent > 0 &&
+    item.priceInitial !== null &&
+    item.priceFinal !== null &&
+    item.priceFinal < item.priceInitial;
+
+  const handleAdd = async () => {
+    if (isAdding || isDismissing) return;
+    setIsAdding(true);
+    try {
+      await onAddToWishlist(item);
+      onClose();
+    } finally {
+      setIsAdding(false);
+    }
+  };
+
+  const handleDismiss = async () => {
+    if (isAdding || isDismissing) return;
+    setIsDismissing(true);
+    try {
+      await onDismiss(item);
+      onClose();
+    } finally {
+      setIsDismissing(false);
+    }
+  };
+
+  const movies = preview?.movies ?? [];
+  const screenshots = preview?.screenshots ?? [];
+  const activeMovie =
+    mediaSelection.kind === "movie" ? movies[mediaSelection.index] : null;
+  const activeScreenshot =
+    mediaSelection.kind === "screenshot"
+      ? screenshots[mediaSelection.index]
+      : null;
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-end justify-center bg-[#1E3550]/45 backdrop-blur-xs sm:items-center sm:p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="discover-modal-title"
+      onClick={onClose}
+    >
+      <div
+        className="flex h-[92dvh] w-full flex-col overflow-hidden rounded-t-3xl border border-[#DCE8F6] bg-white shadow-[0_24px_60px_-12px_rgba(30,53,80,0.38)] sm:h-auto sm:max-h-[90vh] sm:max-w-4xl sm:rounded-3xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        {/* ヘッダー */}
+        <div className="flex items-start justify-between gap-3 border-b border-[#EDF3FA] px-4 py-3.5 sm:px-6 sm:py-4">
+          <div className="min-w-0 flex-1">
+            <div className="mb-1 flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-[#5B9FEF] to-[#4A89DC] px-2.5 py-0.5 text-xs font-bold text-white">
+                <Sparkles className="h-3 w-3" />
+                おすすめ {item.matchScore}%
+              </span>
+              {item.reviewScorePercent !== null && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-[#EFF5FC] px-2.5 py-0.5 text-xs font-semibold text-[#3B5B7C]">
+                  <ThumbsUp className="h-3 w-3 text-[#5D9FE9]" />
+                  Steam好評率 {item.reviewScorePercent}%
+                  {item.reviewCount ? ` (${item.reviewCount.toLocaleString()}件)` : ""}
+                </span>
+              )}
+              {item.releaseDateText && (
+                <span className="text-xs text-[#6B84A0]">
+                  発売: {item.releaseDateText}
+                </span>
+              )}
+            </div>
+            <h2
+              id="discover-modal-title"
+              className="text-base font-bold text-[#2B4865] sm:text-xl"
+            >
+              {item.title}
+            </h2>
+          </div>
+
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="モーダルを閉じる"
+            className="shrink-0 rounded-full p-1.5 text-[#8BA4BF] transition hover:bg-[#EFF5FC] hover:text-[#2B4865]"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+
+        {/* スクロール可能な本文 */}
+        <div className="flex-1 space-y-5 overflow-y-auto px-4 py-4 sm:px-6 sm:py-5">
+          {/* おすすめ理由 & 価格 */}
+          <div className="flex flex-col justify-between gap-3 rounded-2xl border border-[#DCE8F6] bg-[#F6FAFF] px-4 py-3 sm:flex-row sm:items-center">
+            <div className="space-y-0.5">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-[#5D9FE9]">
+                KNSMへのおすすめ理由
+              </p>
+              <p className="text-sm font-semibold text-[#2B4865]">
+                {item.reason}
+              </p>
+            </div>
+            <div className="shrink-0 text-left sm:text-right">
+              {item.isFree ? (
+                <span className="text-base font-bold text-emerald-600">無料</span>
+              ) : hasDiscount ? (
+                <div className="flex items-baseline gap-2 sm:justify-end">
+                  <span className="rounded-full bg-emerald-500 px-2 py-0.5 text-xs font-bold text-white">
+                    -{item.discountPercent}%
+                  </span>
+                  <span className="text-xs text-[#90A6BF] line-through">
+                    {formatJpy(item.priceInitial!)}
+                  </span>
+                  <span className="text-base font-bold text-emerald-600">
+                    {formatJpy(item.priceFinal!)}
+                  </span>
+                </div>
+              ) : item.priceFinal !== null ? (
+                <span className="text-base font-bold text-[#2B4865]">
+                  {formatJpy(item.priceFinal)}
+                </span>
+              ) : (
+                <span className="text-xs font-medium text-[#8BA4BF]">
+                  価格情報なし
+                </span>
+              )}
+            </div>
+          </div>
+
+          {/* メディアビューア */}
+          <div className="space-y-2.5">
+            {isLoading ? (
+              <div className="aspect-video w-full rounded-2xl skeleton-shimmer" />
+            ) : activeMovie ? (
+              <HlsVideoPlayer
+                title={activeMovie.name || item.title}
+                poster={activeMovie.thumbnail || item.headerImage}
+                mp4Url={activeMovie.mp4Url}
+                webmUrl={activeMovie.webmUrl}
+                hlsUrl={activeMovie.hlsUrl}
+                storeUrl={item.storeUrl}
+              />
+            ) : activeScreenshot ? (
+              <div className="overflow-hidden rounded-2xl bg-[#16273B]">
+                <img
+                  src={activeScreenshot.full}
+                  alt={`${item.title} スクリーンショット`}
+                  className="aspect-video w-full object-contain"
+                />
+              </div>
+            ) : (
+              <div className="overflow-hidden rounded-2xl bg-[#EAF1FA]">
+                <img
+                  src={item.headerImage}
+                  alt={item.title}
+                  className="aspect-video w-full object-cover"
+                />
+              </div>
+            )}
+
+            {/* 動画・スクショ切替サムネストリップ */}
+            {!isLoading && (movies.length > 0 || screenshots.length > 0) && (
+              <div className="flex gap-2 overflow-x-auto pb-1">
+                {movies.slice(0, 4).map((movie, idx) => {
+                  const selected =
+                    mediaSelection.kind === "movie" &&
+                    mediaSelection.index === idx;
+                  return (
+                    <button
+                      key={`movie-${movie.id}-${idx}`}
+                      type="button"
+                      onClick={() =>
+                        setMediaSelection({ kind: "movie", index: idx })
+                      }
+                      className={`relative h-14 w-24 shrink-0 overflow-hidden rounded-xl border-2 transition sm:h-16 sm:w-28 ${
+                        selected
+                          ? "border-[#5B9FEF] ring-2 ring-[#5B9FEF]/30"
+                          : "border-transparent opacity-75 hover:opacity-100"
+                      }`}
+                    >
+                      <img
+                        src={movie.thumbnail || item.headerImage}
+                        alt={movie.name}
+                        className="h-full w-full object-cover"
+                      />
+                      <span className="absolute inset-0 flex items-center justify-center bg-black/35">
+                        <span className="flex h-7 w-7 items-center justify-center rounded-full bg-white/90 text-[#2B4865] shadow-xs">
+                          <Play className="ml-0.5 h-3.5 w-3.5 fill-current" />
+                        </span>
+                      </span>
+                    </button>
+                  );
+                })}
+
+                {screenshots.slice(0, 10).map((ss, idx) => {
+                  const selected =
+                    mediaSelection.kind === "screenshot" &&
+                    mediaSelection.index === idx;
+                  return (
+                    <button
+                      key={`ss-${ss.id}-${idx}`}
+                      type="button"
+                      onClick={() =>
+                        setMediaSelection({ kind: "screenshot", index: idx })
+                      }
+                      className={`h-14 w-24 shrink-0 overflow-hidden rounded-xl border-2 transition sm:h-16 sm:w-28 ${
+                        selected
+                          ? "border-[#5B9FEF] ring-2 ring-[#5B9FEF]/30"
+                          : "border-transparent opacity-75 hover:opacity-100"
+                      }`}
+                    >
+                      <img
+                        src={ss.thumbnail}
+                        alt={`スクリーンショット ${idx + 1}`}
+                        loading="lazy"
+                        className="h-full w-full object-cover"
+                      />
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            {loadError && (
+              <p className="text-xs text-rose-500">{loadError}</p>
+            )}
+          </div>
+
+          {/* ジャンル・タグ */}
+          {(item.tags.length > 0 || item.genres.length > 0) && (
+            <div className="flex flex-wrap gap-1.5">
+              {Array.from(new Set([...item.genres, ...item.tags]))
+                .slice(0, 10)
+                .map((tag) => (
+                  <span
+                    key={tag}
+                    className="rounded-full border border-[#DCE8F6] bg-[#FAFDFE] px-2.5 py-0.5 text-xs font-medium text-[#46678A]"
+                  >
+                    {tag}
+                  </span>
+                ))}
+            </div>
+          )}
+
+          {/* Steam公式の日本語説明文 */}
+          <section className="space-y-2">
+            <h3 className="text-sm font-bold text-[#2B4865]">ゲーム概要</h3>
+            {isLoading ? (
+              <div className="space-y-2">
+                <div className="h-4 w-full rounded skeleton-shimmer" />
+                <div className="h-4 w-5/6 rounded skeleton-shimmer" />
+                <div className="h-4 w-2/3 rounded skeleton-shimmer" />
+              </div>
+            ) : (
+              <p className="whitespace-pre-line text-xs leading-relaxed text-[#3B5B7C] sm:text-sm">
+                {preview?.aboutTheGame ||
+                  preview?.shortDescription ||
+                  item.shortDescription ||
+                  "説明文が取得できませんでした。"}
+              </p>
+            )}
+          </section>
+
+          {/* Steam上位レビュー（日本語） */}
+          <section className="space-y-2.5">
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-bold text-[#2B4865]">
+                Steam日本語レビュー
+              </h3>
+              {preview?.reviewSummary && preview.reviewSummary.totalReviews > 0 && (
+                <span className="text-xs text-[#6B84A0]">
+                  好評 {preview.reviewSummary.totalPositive.toLocaleString()} /{" "}
+                  {preview.reviewSummary.totalReviews.toLocaleString()}件
+                </span>
+              )}
+            </div>
+
+            {isLoading ? (
+              <div className="space-y-2.5">
+                <div className="h-20 w-full rounded-2xl skeleton-shimmer" />
+                <div className="h-20 w-full rounded-2xl skeleton-shimmer" />
+              </div>
+            ) : preview && preview.reviews.length > 0 ? (
+              <div className="space-y-2.5">
+                {preview.reviews.map((rev) => {
+                  const isLong = rev.review.length > 180;
+                  const isExpanded = Boolean(expandedReviews[rev.recommendationId]);
+                  const shownText =
+                    isLong && !isExpanded
+                      ? `${rev.review.slice(0, 180)}…`
+                      : rev.review;
+
+                  return (
+                    <div
+                      key={rev.recommendationId}
+                      className="rounded-2xl border border-[#E2ECF7] bg-[#FAFDFE] p-3.5"
+                    >
+                      <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+                        <span
+                          className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold ${
+                            rev.votedUp
+                              ? "bg-sky-100 text-sky-700"
+                              : "bg-rose-100 text-rose-700"
+                          }`}
+                        >
+                          {rev.votedUp ? (
+                            <ThumbsUp className="h-3 w-3" />
+                          ) : (
+                            <ThumbsDown className="h-3 w-3" />
+                          )}
+                          {rev.votedUp ? "おすすめ" : "おすすめしない"}
+                        </span>
+
+                        <span className="inline-flex items-center gap-1 text-[11px] text-[#6B84A0]">
+                          <Clock className="h-3 w-3" />
+                          プレイ時間 {rev.playtimeHours}時間
+                        </span>
+                      </div>
+
+                      <p className="whitespace-pre-line text-xs leading-relaxed text-[#2B4865]">
+                        {shownText}
+                      </p>
+
+                      {isLong && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setExpandedReviews((prev) => ({
+                              ...prev,
+                              [rev.recommendationId]: !isExpanded,
+                            }))
+                          }
+                          className="mt-1.5 inline-flex items-center gap-1 text-[11px] font-semibold text-[#4A89DC] hover:underline"
+                        >
+                          {isExpanded ? (
+                            <>
+                              折りたたむ
+                              <ChevronUp className="h-3 w-3" />
+                            </>
+                          ) : (
+                            <>
+                              続きを読む
+                              <ChevronDown className="h-3 w-3" />
+                            </>
+                          )}
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <p className="rounded-2xl border border-dashed border-[#DCE8F6] px-4 py-4 text-center text-xs text-[#6B84A0]">
+                日本語の参考レビューがまだ見つかりませんでした。
+              </p>
+            )}
+          </section>
+        </div>
+
+        {/* 固定フッターアクション */}
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#EDF3FA] bg-white px-4 py-3 sm:px-6 sm:py-3.5">
+          <div className="flex flex-1 items-center gap-2">
+            <button
+              type="button"
+              onClick={handleAdd}
+              disabled={isAdding || isDismissing}
+              className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-full bg-gradient-to-r from-[#8BC4FC] to-[#6FAEF6] px-4 py-2.5 text-xs font-bold text-white shadow-[0_6px_16px_-4px_rgba(111,174,246,0.6)] transition hover:brightness-105 active:scale-[0.98] disabled:opacity-60 sm:flex-none sm:px-6 sm:text-sm"
+            >
+              {isAdding ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Plus className="h-4 w-4" />
+              )}
+              <span>やりたいに追加</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleDismiss}
+              disabled={isAdding || isDismissing}
+              className="inline-flex items-center justify-center gap-1.5 rounded-full border border-[#DCE8F6] bg-white px-4 py-2.5 text-xs font-semibold text-[#5B7896] transition hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600 active:scale-[0.98] disabled:opacity-60 sm:text-sm"
+            >
+              {isDismissing ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <EyeOff className="h-4 w-4" />
+              )}
+              <span>興味なし</span>
+            </button>
+          </div>
+
+          <a
+            href={item.storeUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1 rounded-full border border-[#DCE8F6] bg-[#FAFDFE] px-3.5 py-2.5 text-xs font-semibold text-[#3B5B7C] transition hover:border-[#8EC5FC] hover:bg-[#EFF5FE]"
+          >
+            <span>Steamで詳細を見る</span>
+            <ExternalLink className="h-3.5 w-3.5" />
+          </a>
+        </div>
+      </div>
+    </div>
+  );
+}

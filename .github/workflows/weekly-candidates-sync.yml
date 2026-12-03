@@ -1,0 +1,27 @@
+name: Weekly Co-op Candidates & Recommendations Sync
+
+on:
+  schedule:
+    # 毎週日曜 日本時間 04:00 (UTC 土曜 19:00)
+    - cron: "0 19 * * 6"
+  workflow_dispatch:
+
+jobs:
+  sync-candidates:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger /api/cron/sync-candidates
+        env:
+          APP_URL: ${{ secrets.APP_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          if [ -z "$APP_URL" ] || [ -z "$CRON_SECRET" ]; then
+            echo "Error: APP_URL and CRON_SECRET secrets must be configured."
+            exit 1
+          fi
+          TARGET_URL="${APP_URL%/}/api/cron/sync-candidates"
+          echo "Calling $TARGET_URL"
+          curl --fail-with-body -sS -X POST "$TARGET_URL" \
+            -H "Authorization: Bearer $CRON_SECRET" \
+            -H "Content-Type: application/json"
+          echo ""

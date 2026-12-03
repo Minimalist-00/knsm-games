@@ -1,4 +1,5 @@
 export type GameStatus = "wishlist" | "played";
+export type ActiveTab = GameStatus | "discover";
 
 export interface MemberProfile {
   id: string;
@@ -61,4 +62,72 @@ export interface ToastMessage {
 
 export function formatJpy(amount: number): string {
   return `¥${amount.toLocaleString("ja-JP")}`;
+}
+
+export interface RecommendationItem {
+  steamAppId: number;
+  title: string;
+  headerImage: string;
+  storeUrl: string;
+  shortDescription: string;
+  genres: string[];
+  categories: string[];
+  tags: string[];
+  reviewScorePercent: number | null;
+  reviewCount: number | null;
+  releaseTimestamp: number | null;
+  releaseDateText: string;
+  isFree: boolean;
+  priceInitial: number | null;
+  priceFinal: number | null;
+  discountPercent: number;
+  matchScore: number;
+  reason: string;
+  matchedSourceTitle: string | null;
+  updatedAt: string;
+}
+
+export interface SteamPreviewMovie {
+  id: number;
+  name: string;
+  thumbnail: string;
+  mp4Url: string | null;
+  webmUrl: string | null;
+  hlsUrl: string | null;
+}
+
+export interface SteamPreviewScreenshot {
+  id: number;
+  thumbnail: string;
+  full: string;
+}
+
+export interface SteamPreviewReview {
+  recommendationId: string;
+  votedUp: boolean;
+  playtimeHours: number;
+  votesUp: number;
+  createdAt: number;
+  review: string;
+}
+
+export interface SteamPreviewData {
+  appId: number;
+  title: string;
+  shortDescription: string;
+  aboutTheGame: string;
+  headerImage: string;
+  storeUrl: string;
+  releaseDateText: string;
+  developers: string[];
+  genres: string[];
+  categories: string[];
+  movies: SteamPreviewMovie[];
+  screenshots: SteamPreviewScreenshot[];
+  reviews: SteamPreviewReview[];
+  reviewSummary: {
+    reviewScoreDesc: string;
+    totalPositive: number;
+    totalReviews: number;
+  } | null;
 }

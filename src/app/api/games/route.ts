@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { desc, eq } from "drizzle-orm";
 import { getDb } from "@/db";
-import { games, type GameStatus } from "@/db/schema";
+import { games, gamePublicColumns, recommendationCache, type GameStatus } from "@/db/schema";
 import { extractSteamAppId, fetchSteamAppDetails } from "@/lib/steam";
 import { ALL_MEMBER_IDS } from "@/lib/members";
 
@@ -9,7 +9,7 @@ export async function GET() {
   try {
     const db = getDb();
     const list = await db
-      .select()
+      .select(gamePublicColumns)
       .from(games)
       .orderBy(desc(games.createdAt));
 
@@ -52,7 +52,7 @@ export async function POST(request: NextRequest) {
 
     // 重複チェック
     const existing = await db
-      .select()
+      .select(gamePublicColumns)
       .from(games)
       .where(eq(games.steamAppId, appId))
       .limit(1);
@@ -81,7 +81,7 @@ export async function POST(request: NextRequest) {
     // Steam側が別AppIDにリダイレクトした場合の重複も念のためチェック
     if (details.steamAppId !== appId) {
       const existingByResolved = await db
-        .select()
+        .select(gamePublicColumns)
         .from(games)
         .where(eq(games.steamAppId, details.steamAppId))
         .limit(1);
@@ -138,7 +138,11 @@ export async function POST(request: NextRequest) {
         supportsWindows: details.supportsWindows,
         supportsMac: details.supportsMac,
       })
-      .returning();
+      .returning(gamePublicColumns);
+
+    await db
+      .delete(recommendationCache)
+      .where(eq(recommendationCache.steamAppId, details.steamAppId));
 
     return NextResponse.json({ game: inserted }, { status: 201 });
   } catch (error) {

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
 import { getDb } from "@/db";
-import { games, type GameStatus } from "@/db/schema";
+import { games, gamePublicColumns, type GameStatus } from "@/db/schema";
 import { ALL_MEMBER_IDS } from "@/lib/members";
 
 interface PatchGameBody {
@@ -69,7 +69,7 @@ export async function PATCH(
       .update(games)
       .set(updates)
       .where(eq(games.id, id))
-      .returning();
+      .returning(gamePublicColumns);
 
     if (!updated) {
       return NextResponse.json(
@@ -104,7 +104,7 @@ export async function DELETE(
     const [deleted] = await db
       .delete(games)
       .where(eq(games.id, id))
-      .returning();
+      .returning(gamePublicColumns);
 
     if (!deleted) {
       return NextResponse.json(
