@@ -401,7 +401,7 @@ export function GameCard({
             </button>
           )}
 
-          {game.reviewSummary && (
+          {!isPlayed && game.reviewSummary && (
             <div className="flex flex-wrap items-center gap-1 pt-0.5">
               <ReviewSummaryBadge
                 reviewSummary={game.reviewSummary}

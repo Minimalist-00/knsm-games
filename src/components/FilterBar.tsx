@@ -144,74 +144,115 @@ export function FilterBar({
     <div className="space-y-2.5">
       {/* 上段: タブ切替 + コントロール */}
       <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
-        {/* リストタブ */}
-        <div
-          className="inline-flex w-full shrink-0 rounded-full border border-[#E2ECF7] bg-white p-1 shadow-[0_4px_16px_-4px_rgba(120,165,215,0.14)] sm:w-auto"
-          role="tablist"
-          aria-label="ゲームリスト切替"
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === "wishlist"}
-            onClick={() => onTabChange("wishlist")}
-            className={`flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-2 text-xs font-semibold transition-all sm:flex-none sm:px-4 sm:text-sm ${
-              activeTab === "wishlist"
-                ? "bg-gradient-to-r from-[#8BC4FC] to-[#6FAEF6] text-white shadow-[0_4px_12px_-3px_rgba(111,174,246,0.55)]"
-                : "text-[#65809C] hover:bg-[#F3F8FE] hover:text-[#2B4865]"
-            }`}
+        {/* 左側グループ: リストタブ + プレイ済み時のみ 一覧/Tier表 スイッチを固定位置に配置 */}
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+          {/* リストタブ */}
+          <div
+            className="inline-flex w-full shrink-0 rounded-full border border-[#E2ECF7] bg-white p-1 shadow-[0_4px_16px_-4px_rgba(120,165,215,0.14)] sm:w-auto"
+            role="tablist"
+            aria-label="ゲームリスト切替"
           >
-            <Bookmark className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
-            <span>やりたい</span>
-            <span
-              className={`ml-0.5 rounded-full px-1.5 py-0.5 text-[11px] sm:text-xs ${
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === "wishlist"}
+              onClick={() => onTabChange("wishlist")}
+              className={`flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-2 text-xs font-semibold transition-all sm:flex-none sm:px-4 sm:text-sm ${
                 activeTab === "wishlist"
-                  ? "bg-white/25 text-white"
-                  : "bg-[#EFF5FC] text-[#5B7896]"
+                  ? "bg-gradient-to-r from-[#8BC4FC] to-[#6FAEF6] text-white shadow-[0_4px_12px_-3px_rgba(111,174,246,0.55)]"
+                  : "text-[#65809C] hover:bg-[#F3F8FE] hover:text-[#2B4865]"
               }`}
             >
-              {wishlistCount}
-            </span>
-          </button>
+              <Bookmark className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+              <span>やりたい</span>
+              <span
+                className={`ml-0.5 rounded-full px-1.5 py-0.5 text-[11px] sm:text-xs ${
+                  activeTab === "wishlist"
+                    ? "bg-white/25 text-white"
+                    : "bg-[#EFF5FC] text-[#5B7896]"
+                }`}
+              >
+                {wishlistCount}
+              </span>
+            </button>
 
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === "played"}
-            onClick={() => onTabChange("played")}
-            className={`flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-2 text-xs font-semibold transition-all sm:flex-none sm:px-4 sm:text-sm ${
-              activeTab === "played"
-                ? "bg-[#3A5A7C] text-white shadow-xs"
-                : "text-[#65809C] hover:bg-[#F3F8FE] hover:text-[#2B4865]"
-            }`}
-          >
-            <CheckCircle2 className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
-            <span>プレイ済み</span>
-            <span
-              className={`ml-0.5 rounded-full px-1.5 py-0.5 text-[11px] sm:text-xs ${
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === "played"}
+              onClick={() => onTabChange("played")}
+              className={`flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-2 text-xs font-semibold transition-all sm:flex-none sm:px-4 sm:text-sm ${
                 activeTab === "played"
-                  ? "bg-white/20 text-white"
-                  : "bg-[#EFF5FC] text-[#5B7896]"
+                  ? "bg-[#3A5A7C] text-white shadow-xs"
+                  : "text-[#65809C] hover:bg-[#F3F8FE] hover:text-[#2B4865]"
               }`}
             >
-              {playedCount}
-            </span>
-          </button>
+              <CheckCircle2 className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+              <span>プレイ済み</span>
+              <span
+                className={`ml-0.5 rounded-full px-1.5 py-0.5 text-[11px] sm:text-xs ${
+                  activeTab === "played"
+                    ? "bg-white/20 text-white"
+                    : "bg-[#EFF5FC] text-[#5B7896]"
+                }`}
+              >
+                {playedCount}
+              </span>
+            </button>
 
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === "discover"}
-            onClick={() => onTabChange("discover")}
-            className={`flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-2 text-xs font-semibold transition-all sm:flex-none sm:px-4 sm:text-sm ${
-              activeTab === "discover"
-                ? "bg-gradient-to-r from-[#5B9FEF] to-[#4A89DC] text-white shadow-[0_4px_12px_-3px_rgba(74,137,220,0.5)]"
-                : "text-[#65809C] hover:bg-[#F3F8FE] hover:text-[#2B4865]"
-            }`}
-          >
-            <Sparkles className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
-            <span>おすすめ</span>
-          </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === "discover"}
+              onClick={() => onTabChange("discover")}
+              className={`flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-2 text-xs font-semibold transition-all sm:flex-none sm:px-4 sm:text-sm ${
+                activeTab === "discover"
+                  ? "bg-gradient-to-r from-[#5B9FEF] to-[#4A89DC] text-white shadow-[0_4px_12px_-3px_rgba(74,137,220,0.5)]"
+                  : "text-[#65809C] hover:bg-[#F3F8FE] hover:text-[#2B4865]"
+              }`}
+            >
+              <Sparkles className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+              <span>おすすめ</span>
+            </button>
+          </div>
+
+          {/* プレイ済みタブ限定: 一覧 / Tier表 切り替えスイッチ（左側に固定配置） */}
+          {activeTab === "played" && (
+            <div
+              className="inline-flex h-9 w-fit shrink-0 items-center gap-0.5 self-start rounded-full border border-[#DCE8F6] bg-white p-0.5 shadow-2xs sm:self-auto"
+              role="group"
+              aria-label="プレイ済み表示切り替え"
+            >
+              <button
+                type="button"
+                data-testid="played-view-list"
+                onClick={() => onChangePlayedViewMode("list")}
+                aria-pressed={playedViewMode === "list"}
+                className={`inline-flex h-7.5 items-center gap-1 whitespace-nowrap rounded-full px-2.5 text-xs font-medium transition sm:px-3 ${
+                  playedViewMode === "list"
+                    ? "bg-[#3A5A7C] text-white shadow-2xs"
+                    : "text-[#5B7896] hover:text-[#2B4865]"
+                }`}
+              >
+                <LayoutGrid className="h-3.5 w-3.5" />
+                <span>一覧</span>
+              </button>
+              <button
+                type="button"
+                data-testid="played-view-tier"
+                onClick={() => onChangePlayedViewMode("tier")}
+                aria-pressed={playedViewMode === "tier"}
+                className={`inline-flex h-7.5 items-center gap-1 whitespace-nowrap rounded-full px-2.5 text-xs font-medium transition sm:px-3 ${
+                  playedViewMode === "tier"
+                    ? "bg-[#3A5A7C] text-white shadow-2xs"
+                    : "text-[#5B7896] hover:text-[#2B4865]"
+                }`}
+              >
+                <Trophy className="h-3.5 w-3.5" />
+                <span>Tier表</span>
+              </button>
+            </div>
+          )}
         </div>
 
         {/* 右側コントロール */}
@@ -275,47 +316,9 @@ export function FilterBar({
               </button>
             </div>
           </div>
-        ) : (
+        ) : !isPlayedTierMode ? (
           /* 既存 やりたい / プレイ済み 用フィルター & ソートコントロール（常に1行） */
           <div className="flex flex-nowrap items-center gap-1.5 sm:gap-2">
-            {/* プレイ済みタブ限定: 一覧 / Tier表 切り替えスイッチ */}
-            {activeTab === "played" && (
-              <div
-                className="inline-flex h-9 shrink-0 items-center gap-0.5 rounded-full border border-[#DCE8F6] bg-white p-0.5 shadow-2xs"
-                role="group"
-                aria-label="プレイ済み表示切り替え"
-              >
-                <button
-                  type="button"
-                  data-testid="played-view-list"
-                  onClick={() => onChangePlayedViewMode("list")}
-                  aria-pressed={playedViewMode === "list"}
-                  className={`inline-flex h-7.5 items-center gap-1 whitespace-nowrap rounded-full px-2.5 text-xs font-medium transition sm:px-3 ${
-                    playedViewMode === "list"
-                      ? "bg-[#3A5A7C] text-white shadow-2xs"
-                      : "text-[#5B7896] hover:text-[#2B4865]"
-                  }`}
-                >
-                  <LayoutGrid className="h-3.5 w-3.5" />
-                  <span>一覧</span>
-                </button>
-                <button
-                  type="button"
-                  data-testid="played-view-tier"
-                  onClick={() => onChangePlayedViewMode("tier")}
-                  aria-pressed={playedViewMode === "tier"}
-                  className={`inline-flex h-7.5 items-center gap-1 whitespace-nowrap rounded-full px-2.5 text-xs font-medium transition sm:px-3 ${
-                    playedViewMode === "tier"
-                      ? "bg-[#3A5A7C] text-white shadow-2xs"
-                      : "text-[#5B7896] hover:text-[#2B4865]"
-                  }`}
-                >
-                  <Trophy className="h-3.5 w-3.5" />
-                  <span>Tier表</span>
-                </button>
-              </div>
-            )}
-
             {/* やりたい投票フィルター（「やりたい」タブのみ：押すたびに すべて → 自分の♡ → 2人以上♡） */}
             {activeTab === "wishlist" && (
               <button
@@ -358,10 +361,8 @@ export function FilterBar({
               </button>
             )}
 
-            {!isPlayedTierMode && (
-              <>
-                {/* 割引中のみトグル */}
-                <button
+            {/* 割引中のみトグル */}
+            <button
                   type="button"
                   onClick={onToggleDiscount}
                   aria-pressed={onlyDiscount}
@@ -407,27 +408,25 @@ export function FilterBar({
                 </button>
 
                 {/* ソート */}
-                <div className="relative ml-auto flex min-w-0 shrink items-center lg:ml-0">
-                  <ArrowUpDown className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-[#8BA4BF] sm:left-3" />
-                  <select
-                    value={sortBy}
-                    onChange={(e) => onSortChange(e.target.value as SortOption)}
-                    aria-label="並び替え"
-                    className="h-9 max-w-full rounded-full border border-[#DCE8F6] bg-white pl-7 pr-2.5 text-xs font-medium text-[#2B4865] transition hover:border-[#A8CCF5] focus:border-[#7CB9F7] focus:outline-none focus:ring-2 focus:ring-[#7CB9F7]/25 sm:pl-8 sm:pr-3.5"
-                  >
-                    <option value="newest">追加日新しい順</option>
-                    {activeTab === "wishlist" && (
-                      <option value="popular">人気順（♡が多い順）</option>
-                    )}
-                    <option value="price_asc">価格が安い順</option>
-                    <option value="price_desc">価格が高い順</option>
-                    <option value="discount_desc">割引率が高い順</option>
-                  </select>
-                </div>
-              </>
-            )}
+              <div className="relative ml-auto flex min-w-0 shrink items-center lg:ml-0">
+                <ArrowUpDown className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-[#8BA4BF] sm:left-3" />
+                <select
+                  value={sortBy}
+                  onChange={(e) => onSortChange(e.target.value as SortOption)}
+                  aria-label="並び替え"
+                  className="h-9 max-w-full rounded-full border border-[#DCE8F6] bg-white pl-7 pr-2.5 text-xs font-medium text-[#2B4865] transition hover:border-[#A8CCF5] focus:border-[#7CB9F7] focus:outline-none focus:ring-2 focus:ring-[#7CB9F7]/25 sm:pl-8 sm:pr-3.5"
+                >
+                  <option value="newest">追加日新しい順</option>
+                  {activeTab === "wishlist" && (
+                    <option value="popular">人気順（♡が多い順）</option>
+                  )}
+                  <option value="price_asc">価格が安い順</option>
+                  <option value="price_desc">価格が高い順</option>
+                  <option value="discount_desc">割引率が高い順</option>
+                </select>
+              </div>
           </div>
-        )}
+        ) : null}
       </div>
 
       {/* 開閉式 絞り込みパネル（やりたい・プレイ済み一覧のみ） */}

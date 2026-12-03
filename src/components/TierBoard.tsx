@@ -35,7 +35,6 @@ import {
 import { CSS } from "@dnd-kit/utilities";
 import {
   Check,
-  ChevronDown,
   Crown,
   GripVertical,
   HelpCircle,
@@ -127,30 +126,6 @@ const TIER_ROWS: ReadonlyArray<{
     isSmallText: true,
   },
 ];
-
-const QUICK_MOVE_OPTIONS: ReadonlyArray<{
-  tier: GameTier | null;
-  label: string;
-  shortLabel: string;
-  badgeColor: string;
-}> = [
-  {
-    tier: "GOD",
-    label: "神ゲー",
-    shortLabel: "神",
-    badgeColor: "linear-gradient(135deg, #FFF2A6, #FACC15, #D97706)",
-  },
-  { tier: "S", label: "S", shortLabel: "S", badgeColor: "#FF7F7F" },
-  { tier: "A", label: "A", shortLabel: "A", badgeColor: "#FFBF7F" },
-  { tier: "B", label: "B", shortLabel: "B", badgeColor: "#FFE67F" },
-  { tier: "C", label: "クソゲー", shortLabel: "クソ", badgeColor: "#B6ADC8" },
-  { tier: null, label: "未分類", shortLabel: "-", badgeColor: "#E2E8F0" },
-];
-
-function getTierShortLabel(tier: GameTier | null): string {
-  const found = QUICK_MOVE_OPTIONS.find((opt) => opt.tier === tier);
-  return found ? found.shortLabel : "-";
-}
 
 function isContainerId(id: UniqueIdentifier | null | undefined): id is ContainerId {
   return (
@@ -276,15 +251,9 @@ function computeChangedUpdates(
 
 interface SortableTierTileProps {
   game: GameItem;
-  currentTier: GameTier | null;
-  onQuickMove: (gameId: number, targetTier: GameTier | null) => void;
 }
 
-function SortableTierTile({
-  game,
-  currentTier,
-  onQuickMove,
-}: SortableTierTileProps) {
+function SortableTierTile({ game }: SortableTierTileProps) {
   const {
     attributes,
     listeners,
@@ -293,35 +262,6 @@ function SortableTierTile({
     transition,
     isDragging,
   } = useSortable({ id: game.id });
-
-  const [menuOpen, setMenuOpen] = useState(false);
-  const menuWrapperRef = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    if (!menuOpen) return;
-
-    const handlePointerDownOutside = (event: PointerEvent) => {
-      if (
-        menuWrapperRef.current &&
-        !menuWrapperRef.current.contains(event.target as Node)
-      ) {
-        setMenuOpen(false);
-      }
-    };
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        setMenuOpen(false);
-      }
-    };
-
-    document.addEventListener("pointerdown", handlePointerDownOutside);
-    document.addEventListener("keydown", handleKeyDown);
-    return () => {
-      document.removeEventListener("pointerdown", handlePointerDownOutside);
-      document.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [menuOpen]);
 
   const style: CSSProperties = {
     transform: CSS.Transform.toString(transform),
@@ -358,69 +298,6 @@ function SortableTierTile({
 
         <div className="pointer-events-none absolute left-1 top-1 flex items-center justify-center rounded bg-black/45 p-0.5 text-white/90 opacity-0 transition-opacity group-hover:opacity-100">
           <GripVertical className="h-3 w-3" />
-        </div>
-
-        {/* スマホ / 補助用クイック移動メニュー */}
-        <div
-          ref={menuWrapperRef}
-          className="absolute right-1 top-1 z-20"
-          onPointerDown={(e) => e.stopPropagation()}
-          onKeyDown={(e) => e.stopPropagation()}
-        >
-          <button
-            type="button"
-            aria-label={`${game.title} のランクを変更`}
-            aria-expanded={menuOpen}
-            onPointerDown={(e) => e.stopPropagation()}
-            onClick={(e) => {
-              e.stopPropagation();
-              setMenuOpen((prev) => !prev);
-            }}
-            className="flex h-5 items-center gap-0.5 rounded-md border border-white/60 bg-slate-900/75 px-1.5 text-[10px] font-bold text-white shadow-xs backdrop-blur-xs transition hover:bg-slate-900/90"
-          >
-            <span>{getTierShortLabel(currentTier)}</span>
-            <ChevronDown className="h-2.5 w-2.5" />
-          </button>
-
-          {menuOpen && (
-            <div
-              role="menu"
-              onPointerDown={(e) => e.stopPropagation()}
-              className="absolute right-0 top-full z-30 mt-1 w-28 overflow-hidden rounded-xl border border-[#CBE0F7] bg-white p-1 shadow-[0_10px_28px_-6px_rgba(43,72,101,0.28)]"
-            >
-              {QUICK_MOVE_OPTIONS.map((option) => {
-                const isCurrent = option.tier === currentTier;
-                return (
-                  <button
-                    key={option.label}
-                    type="button"
-                    role="menuitem"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setMenuOpen(false);
-                      if (!isCurrent) {
-                        onQuickMove(game.id, option.tier);
-                      }
-                    }}
-                    className={`flex w-full items-center justify-between rounded-lg px-2 py-1 text-left text-xs font-semibold transition ${
-                      isCurrent
-                        ? "bg-[#EFF5FC] text-[#2B4865]"
-                        : "text-[#3B5978] hover:bg-[#F5F9FE]"
-                    }`}
-                  >
-                    <span className="flex items-center gap-1.5">
-                      <span
-                        className="inline-block h-2.5 w-2.5 shrink-0 rounded-full border border-black/10"
-                        style={{ background: option.badgeColor }}
-                      />
-                      {option.label}
-                    </span>
-                    {isCurrent && <Check className="h-3 w-3 text-[#68A8F2]" />}
-                  </button>
-                );
-              })}
-            </div>
-          )}
         </div>
       </div>
 
@@ -474,7 +351,6 @@ interface DroppableTierRowProps {
   itemIds: number[];
   gameMap: Map<number, GameItem>;
   isHighlighted: boolean;
-  onQuickMove: (gameId: number, targetTier: GameTier | null) => void;
 }
 
 function DroppableTierRow({
@@ -490,7 +366,6 @@ function DroppableTierRow({
   itemIds,
   gameMap,
   isHighlighted,
-  onQuickMove,
 }: DroppableTierRowProps) {
   const { setNodeRef, isOver } = useDroppable({ id: containerId });
   const activeHighlight = isOver || isHighlighted;
@@ -549,12 +424,7 @@ function DroppableTierRow({
               const game = gameMap.get(id);
               if (!game) return null;
               return (
-                <SortableTierTile
-                  key={id}
-                  game={game}
-                  currentTier={tier}
-                  onQuickMove={onQuickMove}
-                />
+                <SortableTierTile key={id} game={game} />
               );
             })
           )}
@@ -568,14 +438,12 @@ interface DroppableUnassignedAreaProps {
   itemIds: number[];
   gameMap: Map<number, GameItem>;
   isHighlighted: boolean;
-  onQuickMove: (gameId: number, targetTier: GameTier | null) => void;
 }
 
 function DroppableUnassignedArea({
   itemIds,
   gameMap,
   isHighlighted,
-  onQuickMove,
 }: DroppableUnassignedAreaProps) {
   const { setNodeRef, isOver } = useDroppable({ id: "tier-unassigned" });
   const activeHighlight = isOver || isHighlighted;
@@ -610,12 +478,7 @@ function DroppableUnassignedArea({
               const game = gameMap.get(id);
               if (!game) return null;
               return (
-                <SortableTierTile
-                  key={id}
-                  game={game}
-                  currentTier={null}
-                  onQuickMove={onQuickMove}
-                />
+                <SortableTierTile key={id} game={game} />
               );
             })
           )}
@@ -818,40 +681,6 @@ export function TierBoard({
     return map;
   }, [games]);
 
-  const handleQuickMove = useCallback(
-    (gameId: number, targetTier: GameTier | null) => {
-      const currentContainers = containersRef.current;
-      const sourceContainer = findContainer(currentContainers, gameId);
-      const targetContainer = tierToContainerId(targetTier);
-
-      if (!sourceContainer || sourceContainer === targetContainer) {
-        return;
-      }
-
-      const rollbackContainers = cloneContainers(currentContainers);
-      const rollbackGameMap = captureGameSnapshot();
-
-      const nextContainers = cloneContainers(currentContainers);
-      nextContainers[sourceContainer] = nextContainers[sourceContainer].filter(
-        (id) => id !== gameId
-      );
-      nextContainers[targetContainer] = [
-        ...nextContainers[targetContainer],
-        gameId,
-      ];
-
-      containersRef.current = nextContainers;
-      setContainers(nextContainers);
-
-      const changedUpdates = computeChangedUpdates(
-        rollbackContainers,
-        nextContainers
-      );
-      void persistUpdates(changedUpdates, rollbackContainers, rollbackGameMap);
-    },
-    [captureGameSnapshot, persistUpdates]
-  );
-
   const handleDragStart = useCallback(
     (event: DragStartEvent) => {
       const id = event.active.id;
@@ -1029,20 +858,15 @@ export function TierBoard({
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2 px-0.5">
-        <div className="flex flex-wrap items-center gap-2">
-          <p className="text-xs text-[#5E7896]">
-            ゲームをドラッグ＆ドロップ（または右上のボタン）で 神ゲー〜クソゲー に並べ替えられます
-          </p>
-          <button
-            type="button"
-            data-testid="tier-tips-button"
-            onClick={() => setIsTipsOpen(true)}
-            className="inline-flex items-center gap-1 rounded-full border border-[#DCE8F6] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#4A6887] shadow-2xs transition hover:border-[#8EC5FC] hover:bg-[#EAF3FE] hover:text-[#2B5D95] active:scale-[0.98]"
-          >
-            <HelpCircle className="h-3.5 w-3.5 text-[#4A89DC]" aria-hidden="true" />
-            <span>迷った時は？</span>
-          </button>
-        </div>
+        <button
+          type="button"
+          data-testid="tier-tips-button"
+          onClick={() => setIsTipsOpen(true)}
+          className="inline-flex items-center gap-1 rounded-full border border-[#DCE8F6] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#4A6887] shadow-2xs transition hover:border-[#8EC5FC] hover:bg-[#EAF3FE] hover:text-[#2B5D95] active:scale-[0.98]"
+        >
+          <HelpCircle className="h-3.5 w-3.5 text-[#4A89DC]" aria-hidden="true" />
+          <span>迷った時は？</span>
+        </button>
 
         <div
           className="flex min-h-[24px] items-center gap-1.5 text-xs font-medium"
@@ -1089,7 +913,6 @@ export function TierBoard({
               isHighlighted={
                 activeId !== null && overContainerId === row.containerId
               }
-              onQuickMove={handleQuickMove}
             />
           ))}
         </div>
@@ -1100,7 +923,6 @@ export function TierBoard({
           isHighlighted={
             activeId !== null && overContainerId === "tier-unassigned"
           }
-          onQuickMove={handleQuickMove}
         />
 
         <DragOverlay dropAnimation={null}>
