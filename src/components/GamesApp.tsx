@@ -4,6 +4,7 @@ import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { RotateCcw, Sparkles } from "lucide-react";
 import type {
   ActiveTab,
+  DismissedRecommendationItem,
   GameItem,
   GameStatus,
   MemberProfile,
@@ -25,6 +26,7 @@ import {
   type DetailModalTarget,
 } from "./DiscoverDetailModal";
 import { AddFromDiscoverModal } from "./AddFromDiscoverModal";
+import { DismissedListModal } from "./DismissedListModal";
 import { EditGameModal, DeleteConfirmModal } from "./EditGameModal";
 import { MemberSelectModal } from "./MemberSelectModal";
 import { FullPageSkeleton, CardGridSkeleton } from "./SkeletonLoader";
@@ -83,7 +85,7 @@ export function GamesApp() {
   const [discoverFilter, setDiscoverFilter] =
     useState<DiscoverFilterOption>("all");
   const [isRefreshingDiscover, setIsRefreshingDiscover] = useState(false);
-  const [isResettingDismissed, setIsResettingDismissed] = useState(false);
+  const [isDismissedModalOpen, setIsDismissedModalOpen] = useState(false);
   const [selectedDiscoverItem, setSelectedDiscoverItem] =
     useState<RecommendationItem | null>(null);
   const [pendingAddFromDiscover, setPendingAddFromDiscover] =
@@ -416,17 +418,19 @@ export function GamesApp() {
     }
   };
 
-  const handleResetDismissed = async () => {
-    if (isResettingDismissed) return;
-    setIsResettingDismissed(true);
+  const handleRestoreDismissed = async (item: DismissedRecommendationItem) => {
     try {
+      const params = new URLSearchParams({
+        steamAppId: String(item.steamAppId),
+        filter: discoverFilter,
+      });
       const res = await fetch(
-        `/api/recommendations/dismiss?filter=${discoverFilter}`,
+        `/api/recommendations/dismiss?${params.toString()}`,
         {
           method: "DELETE",
         }
       );
-      if (!res.ok) throw new Error("Reset failed");
+      if (!res.ok) throw new Error("Restore failed");
       const data = (await res.json()) as {
         recommendations?: RecommendationItem[];
         totalCount?: number;
@@ -439,11 +443,54 @@ export function GamesApp() {
       setDiscoverHasMore(Boolean(data.hasMore));
       setDiscoverNextOffset(data.nextOffset ?? items.length);
       setHasLoadedDiscover(true);
-      notify("success", "非表示にしたゲームをリセットしました");
+      notify("success", `「${item.title}」をおすすめに再表示しました`);
     } catch {
-      notify("error", "非表示のリセットに失敗しました");
-    } finally {
-      setIsResettingDismissed(false);
+      notify("error", "おすすめへの再表示に失敗しました");
+      throw new Error("Restore failed");
+    }
+  };
+
+  const handleMoveDismissedToWishlist = async (
+    item: DismissedRecommendationItem
+  ) => {
+    try {
+      const res = await fetch("/api/games", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          steamAppId: item.steamAppId,
+          status: "wishlist",
+          memo: "",
+          memberIds: [...ALL_MEMBER_IDS],
+          votedByMemberId: currentMemberId ?? undefined,
+        }),
+      });
+
+      if (res.status !== 409 && !res.ok) {
+        const err = (await res.json().catch(() => ({}))) as { error?: string };
+        throw new Error(err.error || "やりたいへの移動に失敗しました");
+      }
+
+      // 非表示リストからも解除（おすすめ再計算は不要なので skipRefresh=true）
+      await fetch(
+        `/api/recommendations/dismiss?steamAppId=${item.steamAppId}&skipRefresh=true`,
+        { method: "DELETE" }
+      );
+
+      if (res.status === 409) {
+        notify("info", `「${item.title}」はすでにリストに登録されています`);
+        return;
+      }
+
+      const data = (await res.json()) as { game: GameItem };
+      setGames((prev) => [data.game, ...prev]);
+      notify("success", `「${item.title}」をやりたいに移動しました`);
+    } catch (err) {
+      notify(
+        "error",
+        err instanceof Error ? err.message : "やりたいへの移動に失敗しました"
+      );
+      throw err;
     }
   };
 
@@ -750,8 +797,7 @@ export function GamesApp() {
               onChangeDiscoverFilter={handleChangeDiscoverFilter}
               onRefreshDiscover={handleRefreshDiscover}
               isRefreshingDiscover={isRefreshingDiscover}
-              onResetDismissed={handleResetDismissed}
-              isResettingDismissed={isResettingDismissed}
+              onOpenDismissedList={() => setIsDismissedModalOpen(true)}
             />
 
             {activeTab === "discover" ? (
@@ -763,7 +809,7 @@ export function GamesApp() {
                   <p className="text-sm font-medium text-[#5B7896]">
                     {discoverFilter !== "all"
                       ? "この条件に一致するおすすめゲームがありません"
-                      : "現在表示できるおすすめゲームがありません。「再計算」または「非表示をリセット」をお試しください。"}
+                      : "現在表示できるおすすめゲームがありません。「再計算」または「非表示一覧」をお試しください。"}
                   </p>
                   {discoverFilter !== "all" && (
                     <button
@@ -903,6 +949,13 @@ export function GamesApp() {
         members={members}
         onClose={() => setPendingAddFromDiscover(null)}
         onConfirm={handleConfirmAddFromDiscover}
+      />
+
+      <DismissedListModal
+        isOpen={isDismissedModalOpen}
+        onClose={() => setIsDismissedModalOpen(false)}
+        onRestoreToDiscover={handleRestoreDismissed}
+        onMoveToWishlist={handleMoveDismissedToWishlist}
       />
 
       <EditGameModal

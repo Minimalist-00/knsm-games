@@ -92,6 +92,19 @@ export interface RecommendationItem {
   updatedAt: string;
 }
 
+export interface DismissedRecommendationItem {
+  steamAppId: number;
+  title: string;
+  headerImage: string;
+  storeUrl: string;
+  isFree: boolean;
+  priceInitial: number | null;
+  priceFinal: number | null;
+  discountPercent: number;
+  releaseDateText: string;
+  dismissedAt: string;
+}
+
 export interface SteamPreviewMovie {
   id: number;
   name: string;

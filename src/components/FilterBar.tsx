@@ -14,7 +14,7 @@ import {
   SlidersHorizontal,
   Sparkles,
   RefreshCw,
-  RotateCcw,
+  EyeOff,
 } from "lucide-react";
 import type {
   ActiveTab,
@@ -67,8 +67,7 @@ interface FilterBarProps {
   onChangeDiscoverFilter: (value: DiscoverFilterOption) => void;
   onRefreshDiscover: () => void;
   isRefreshingDiscover: boolean;
-  onResetDismissed: () => void;
-  isResettingDismissed: boolean;
+  onOpenDismissedList: () => void;
 }
 
 export function FilterBar({
@@ -97,8 +96,7 @@ export function FilterBar({
   onChangeDiscoverFilter,
   onRefreshDiscover,
   isRefreshingDiscover,
-  onResetDismissed,
-  isResettingDismissed,
+  onOpenDismissedList,
 }: FilterBarProps) {
   const [isFilterPanelOpen, setIsFilterPanelOpen] = useState(false);
 
@@ -258,12 +256,11 @@ export function FilterBar({
 
               <button
                 type="button"
-                onClick={onResetDismissed}
-                disabled={isResettingDismissed}
-                className="inline-flex h-8 items-center gap-1 rounded-full px-2 text-xs font-medium text-[#7A92AD] transition hover:text-[#2B4865] disabled:opacity-60"
+                onClick={onOpenDismissedList}
+                className="inline-flex h-8 items-center gap-1 rounded-full border border-[#DCE8F6] bg-white px-3 text-xs font-medium text-[#5B7896] transition hover:border-[#8EC5FC] hover:bg-[#F3F8FE] hover:text-[#2B4865]"
               >
-                <RotateCcw className="h-3 w-3" />
-                <span>非表示をリセット</span>
+                <EyeOff className="h-3.5 w-3.5" />
+                <span>非表示一覧</span>
               </button>
             </div>
           </div>
