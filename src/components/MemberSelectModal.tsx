@@ -97,6 +97,15 @@ export function MemberSelectModal({
   const [hoveredId, setHoveredId] = useState<string | null>(null);
 
   useEffect(() => {
+    if (!isOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [isOpen]);
+
+  useEffect(() => {
     if (!isOpen || !canClose || !onClose) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
@@ -123,7 +132,7 @@ export function MemberSelectModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#182B42]/55 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex min-h-[100dvh] items-center justify-center p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="member-select-title"
@@ -131,8 +140,13 @@ export function MemberSelectModal({
         if (canClose && onClose) onClose();
       }}
     >
+      {/* iOS Safari のアドレスバー裏・セーフエリアまで途切れずに覆う背景ぼかしレイヤー */}
       <div
-        className="relative w-full max-w-md overflow-hidden rounded-3xl border border-[#DCE8F6] bg-white p-5 shadow-[0_24px_60px_-12px_rgba(24,43,66,0.35)] sm:p-6"
+        aria-hidden="true"
+        className="pointer-events-none fixed -inset-24 bg-[#182B42]/55 backdrop-blur-sm"
+      />
+      <div
+        className="relative z-10 w-full max-w-md overflow-hidden rounded-3xl border border-[#DCE8F6] bg-white p-5 shadow-[0_24px_60px_-12px_rgba(24,43,66,0.35)] sm:p-6"
         onClick={(e) => e.stopPropagation()}
       >
         {canClose && onClose && (
