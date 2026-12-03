@@ -7,6 +7,7 @@ export const viewport: Viewport = {
   initialScale: 1,
   maximumScale: 1,
   viewportFit: "cover",
+  themeColor: "#F3F7FD",
 };
 
 const mPlus = M_PLUS_1p({
@@ -60,7 +61,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="ja" className={mPlus.variable}>
+    <html lang="ja" className={`${mPlus.variable} bg-[#F3F7FD]`}>
       <body className="min-h-screen bg-[#F3F7FD] text-[#2B4865] antialiased font-sans selection:bg-[#CBE3FE] selection:text-[#1F3A56]">
         {children}
       </body>

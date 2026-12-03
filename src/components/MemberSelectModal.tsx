@@ -99,9 +99,39 @@ export function MemberSelectModal({
   useEffect(() => {
     if (!isOpen) return;
     const prevOverflow = document.body.style.overflow;
+    const prevHtmlBg = document.documentElement.style.backgroundColor;
+    const prevBodyBg = document.body.style.backgroundColor;
+
+    // iOS Safari のステータスバー＆下部アドレスバー裏の白い切れ目を防ぐため
+    // theme-color と html/body 背景色を暗幕合成色（#7B8796）に一時的に合わせる
+    const MODAL_BAR_COLOR = "#7B8796";
     document.body.style.overflow = "hidden";
+    document.documentElement.style.backgroundColor = MODAL_BAR_COLOR;
+    document.body.style.backgroundColor = MODAL_BAR_COLOR;
+
+    let metaTheme = document.querySelector<HTMLMetaElement>(
+      'meta[name="theme-color"]'
+    );
+    const createdMeta = !metaTheme;
+    const prevThemeColor = metaTheme?.getAttribute("content") ?? null;
+    if (!metaTheme) {
+      metaTheme = document.createElement("meta");
+      metaTheme.name = "theme-color";
+      document.head.appendChild(metaTheme);
+    }
+    metaTheme.setAttribute("content", MODAL_BAR_COLOR);
+
     return () => {
       document.body.style.overflow = prevOverflow;
+      document.documentElement.style.backgroundColor = prevHtmlBg;
+      document.body.style.backgroundColor = prevBodyBg;
+      if (metaTheme) {
+        if (createdMeta) {
+          metaTheme.remove();
+        } else if (prevThemeColor !== null) {
+          metaTheme.setAttribute("content", prevThemeColor);
+        }
+      }
     };
   }, [isOpen]);
 
@@ -143,7 +173,7 @@ export function MemberSelectModal({
       {/* iOS Safari のアドレスバー裏・セーフエリアまで途切れずに覆う背景ぼかしレイヤー */}
       <div
         aria-hidden="true"
-        className="pointer-events-none fixed -inset-24 bg-[#182B42]/55 backdrop-blur-sm"
+        className="pointer-events-none fixed inset-0 h-[100lvh] w-screen bg-[#182B42]/55 backdrop-blur-sm"
       />
       <div
         className="relative z-10 w-full max-w-md overflow-hidden rounded-3xl border border-[#DCE8F6] bg-white p-5 shadow-[0_24px_60px_-12px_rgba(24,43,66,0.35)] sm:p-6"
