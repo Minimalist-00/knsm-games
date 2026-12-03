@@ -58,6 +58,44 @@ export function getMemberColor(memberId: string): string {
   return MEMBER_COLOR_MAP[memberId] ?? "#3B82F6";
 }
 
+export interface MemberCommentStyle {
+  bg: string;
+  border: string;
+  text: string;
+  ring: string;
+}
+
+export const MEMBER_COMMENT_STYLES: Record<string, MemberCommentStyle> = {
+  member_1: {
+    bg: "#EFF6FF",
+    border: "#BFDBFE",
+    text: "#1E3A8A",
+    ring: "#3B82F6",
+  },
+  member_3: {
+    bg: "#FFF7ED",
+    border: "#FED7AA",
+    text: "#9A3412",
+    ring: "#F97316",
+  },
+  member_2: {
+    bg: "#F0FDF4",
+    border: "#BBF7D0",
+    text: "#166534",
+    ring: "#22C55E",
+  },
+  member_4: {
+    bg: "#FEF2F2",
+    border: "#FECACA",
+    text: "#991B1B",
+    ring: "#EF4444",
+  },
+};
+
+export function getMemberCommentStyle(memberId: string): MemberCommentStyle {
+  return MEMBER_COMMENT_STYLES[memberId] ?? MEMBER_COMMENT_STYLES.member_1;
+}
+
 export const CURRENT_MEMBER_STORAGE_KEY = "knsm_current_member_id";
 
 /**

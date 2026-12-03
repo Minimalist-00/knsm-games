@@ -21,6 +21,10 @@ export const games = pgTable("games", {
   storeUrl: text("store_url").notNull(),
   status: text("status").$type<GameStatus>().notNull().default("wishlist"),
   memo: text("memo").notNull().default(""),
+  memberMemos: jsonb("member_memos")
+    .$type<Record<string, string>>()
+    .notNull()
+    .default({}),
   playerCount: text("player_count").notNull().default(""),
   maxPlayers: integer("max_players"),
   memberIds: jsonb("member_ids")
@@ -63,6 +67,7 @@ export const gamePublicColumns = {
   storeUrl: games.storeUrl,
   status: games.status,
   memo: games.memo,
+  memberMemos: games.memberMemos,
   playerCount: games.playerCount,
   maxPlayers: games.maxPlayers,
   memberIds: games.memberIds,

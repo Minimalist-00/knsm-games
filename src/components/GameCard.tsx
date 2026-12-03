@@ -14,7 +14,12 @@ import {
   MoreHorizontal,
 } from "lucide-react";
 import { formatJpy, type GameItem, type MemberProfile } from "@/types/game";
-import { ALL_MEMBER_IDS, getMemberColor } from "@/lib/members";
+import {
+  ALL_MEMBER_IDS,
+  MEMBERS,
+  getMemberColor,
+  getMemberCommentStyle,
+} from "@/lib/members";
 import { MemberAvatar } from "./MemberAvatar";
 import { PlatformIcons } from "./PlatformIcons";
 
@@ -94,6 +99,20 @@ export function GameCard({
     currentMemberId && votedMemberIds.includes(currentMemberId)
   );
   const myColor = currentMemberId ? getMemberColor(currentMemberId) : "#F43F5E";
+
+  // メンバー別一言メモ（KNSM順）
+  const commentEntries = MEMBERS.map((cfg) => {
+    const text = (game.memberMemos?.[cfg.id] ?? "").trim();
+    if (!text) return null;
+    const profile = members.find((m) => m.id === cfg.id);
+    return {
+      memberId: cfg.id,
+      name: profile?.name ?? cfg.name,
+      avatarUrl: profile?.avatarUrl ?? null,
+      text,
+      style: getMemberCommentStyle(cfg.id),
+    };
+  }).filter((e): e is NonNullable<typeof e> => e !== null);
 
   return (
     <article
@@ -382,29 +401,52 @@ export function GameCard({
           )}
         </div>
 
-        {/* 一言メモ (タップで編集モーダルを開く) */}
+        {/* 一言メモ (メンバー顔アイコン＋イメージカラーボックス。タップで自分のメモを編集) */}
         <button
           type="button"
           onClick={() => onEdit(game)}
-          className={`group/memo flex w-full items-start gap-1.5 rounded-xl px-2 py-1.5 text-left text-[11px] leading-relaxed transition sm:gap-2 sm:px-3 sm:py-2 sm:text-xs ${
-            game.memo
-              ? "bg-[#EFF5FE] text-[#2B4865] hover:bg-[#E4EFFD]"
-              : "border border-dashed border-[#D3E2F4] bg-[#FAFDFE] text-[#8BA4BF] hover:border-[#8EC5FC] hover:bg-[#F3F8FE] hover:text-[#46678A]"
-          }`}
+          className="group/memo flex w-full flex-col gap-1.5 text-left"
         >
-          <MessageSquareText
-            className={`mt-0.5 hidden h-3.5 w-3.5 shrink-0 sm:block ${
-              game.memo
-                ? "text-[#79B4F4]"
-                : "text-[#A7BCD4] group-hover/memo:text-[#79B4F4]"
-            }`}
-          />
-          {game.memo ? (
-            <p className="line-clamp-2 flex-1 break-all [line-break:anywhere]">
-              {game.memo}
-            </p>
+          {commentEntries.length > 0 ? (
+            commentEntries.map((entry) => (
+              <div
+                key={entry.memberId}
+                className="flex w-full items-start gap-2 rounded-xl border px-2 py-1.5 text-[11px] leading-relaxed transition group-hover/memo:brightness-[0.97] sm:px-2.5 sm:py-2 sm:text-xs"
+                style={{
+                  backgroundColor: entry.style.bg,
+                  borderColor: entry.style.border,
+                  color: entry.style.text,
+                }}
+              >
+                <span
+                  title={entry.name}
+                  className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center overflow-hidden rounded-full bg-white text-[9px] font-bold sm:h-6 sm:w-6 sm:text-[10px]"
+                  style={{
+                    boxShadow: `0 0 0 1.5px ${entry.style.ring}`,
+                    color: entry.style.ring,
+                  }}
+                >
+                  {entry.avatarUrl ? (
+                    <img
+                      src={entry.avatarUrl}
+                      alt={entry.name}
+                      loading="lazy"
+                      className="h-full w-full object-cover"
+                    />
+                  ) : (
+                    <span>{entry.name.slice(0, 1)}</span>
+                  )}
+                </span>
+                <p className="line-clamp-2 flex-1 break-all [line-break:anywhere]">
+                  {entry.text}
+                </p>
+              </div>
+            ))
           ) : (
-            <span className="flex-1">メモを追加...</span>
+            <div className="flex w-full items-start gap-1.5 rounded-xl border border-dashed border-[#D3E2F4] bg-[#FAFDFE] px-2 py-1.5 text-[11px] leading-relaxed text-[#8BA4BF] transition group-hover/memo:border-[#8EC5FC] group-hover/memo:bg-[#F3F8FE] group-hover/memo:text-[#46678A] sm:gap-2 sm:px-3 sm:py-2 sm:text-xs">
+              <MessageSquareText className="mt-0.5 hidden h-3.5 w-3.5 shrink-0 text-[#A7BCD4] group-hover/memo:text-[#79B4F4] sm:block" />
+              <span className="flex-1">メモを追加...</span>
+            </div>
           )}
         </button>
 

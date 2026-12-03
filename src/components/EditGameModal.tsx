@@ -11,13 +11,17 @@ import {
   Plus,
 } from "lucide-react";
 import type { GameItem, MemberProfile } from "@/types/game";
+import {
+  ALL_MEMBER_IDS,
+  MEMBERS,
+  getMemberCommentStyle,
+} from "@/lib/members";
 import { MemberAvatar } from "./MemberAvatar";
-
-const ALL_MEMBER_IDS = ["member_1", "member_2", "member_3", "member_4"];
 
 interface EditGameModalProps {
   game: GameItem | null;
   members: MemberProfile[];
+  currentMemberId: string | null;
   onClose: () => void;
   onSave: (
     id: number,
@@ -30,6 +34,7 @@ interface EditGameModalProps {
 export function EditGameModal({
   game,
   members,
+  currentMemberId,
   onClose,
   onSave,
 }: EditGameModalProps) {
@@ -40,13 +45,41 @@ export function EditGameModal({
 
   useEffect(() => {
     if (game) {
-      setMemo(game.memo);
+      const myMemo = currentMemberId
+        ? game.memberMemos?.[currentMemberId] ?? ""
+        : game.memo;
+      setMemo(myMemo);
       setMaxPlayers(game.maxPlayers ?? null);
       setMemberIds(game.memberIds ?? [...ALL_MEMBER_IDS]);
     }
-  }, [game]);
+  }, [game, currentMemberId]);
 
   if (!game) return null;
+
+  const currentMemberCfg = currentMemberId
+    ? MEMBERS.find((m) => m.id === currentMemberId) ?? null
+    : null;
+  const currentMemberProfile = currentMemberId
+    ? members.find((m) => m.id === currentMemberId) ?? null
+    : null;
+  const myCommentStyle = currentMemberId
+    ? getMemberCommentStyle(currentMemberId)
+    : null;
+
+  const otherComments = MEMBERS.filter((cfg) => cfg.id !== currentMemberId)
+    .map((cfg) => {
+      const text = (game.memberMemos?.[cfg.id] ?? "").trim();
+      if (!text) return null;
+      const profile = members.find((m) => m.id === cfg.id);
+      return {
+        memberId: cfg.id,
+        name: profile?.name ?? cfg.name,
+        avatarUrl: profile?.avatarUrl ?? null,
+        text,
+        style: getMemberCommentStyle(cfg.id),
+      };
+    })
+    .filter((e): e is NonNullable<typeof e> => e !== null);
 
   const toggleMember = (id: string) => {
     setMemberIds((prev) =>
@@ -195,22 +228,110 @@ export function EditGameModal({
             </div>
           </div>
 
-          {/* 一言メモ */}
+          {/* 他メンバーのコメント（読み取り専用） */}
+          {otherComments.length > 0 && (
+            <div className="space-y-1.5">
+              <span className="flex items-center gap-1.5 text-xs font-semibold text-[#4A6887]">
+                <MessageSquareText className="h-3.5 w-3.5 text-[#7CB9F7]" />
+                みんなのコメント
+              </span>
+              <div className="space-y-1.5">
+                {otherComments.map((entry) => (
+                  <div
+                    key={entry.memberId}
+                    className="flex items-start gap-2 rounded-2xl border px-3 py-2 text-xs leading-relaxed"
+                    style={{
+                      backgroundColor: entry.style.bg,
+                      borderColor: entry.style.border,
+                      color: entry.style.text,
+                    }}
+                  >
+                    <span
+                      title={entry.name}
+                      className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center overflow-hidden rounded-full bg-white text-[9px] font-bold"
+                      style={{
+                        boxShadow: `0 0 0 1.5px ${entry.style.ring}`,
+                        color: entry.style.ring,
+                      }}
+                    >
+                      {entry.avatarUrl ? (
+                        <img
+                          src={entry.avatarUrl}
+                          alt={entry.name}
+                          className="h-full w-full object-cover"
+                        />
+                      ) : (
+                        <span>{entry.name.slice(0, 1)}</span>
+                      )}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <span className="mr-1.5 text-[11px] font-bold opacity-80">
+                        {entry.name}
+                      </span>
+                      <span className="break-all [line-break:anywhere]">
+                        {entry.text}
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* 自分の一言メモ */}
           <div className="space-y-1.5">
             <label
               htmlFor="edit-memo"
               className="flex items-center gap-1.5 text-xs font-semibold text-[#4A6887]"
             >
-              <MessageSquareText className="h-3.5 w-3.5 text-[#7CB9F7]" />
-              一言メモ
+              {currentMemberCfg && myCommentStyle ? (
+                <>
+                  <span
+                    className="inline-flex h-5 w-5 shrink-0 items-center justify-center overflow-hidden rounded-full bg-white text-[9px] font-bold"
+                    style={{
+                      boxShadow: `0 0 0 1.5px ${myCommentStyle.ring}`,
+                      color: myCommentStyle.ring,
+                    }}
+                  >
+                    {currentMemberProfile?.avatarUrl ? (
+                      <img
+                        src={currentMemberProfile.avatarUrl}
+                        alt={currentMemberCfg.name}
+                        className="h-full w-full object-cover"
+                      />
+                    ) : (
+                      <span>{currentMemberCfg.name.slice(0, 1)}</span>
+                    )}
+                  </span>
+                  <span>{currentMemberCfg.name}の一言メモ</span>
+                </>
+              ) : (
+                <>
+                  <MessageSquareText className="h-3.5 w-3.5 text-[#7CB9F7]" />
+                  <span>一言メモ</span>
+                </>
+              )}
             </label>
             <textarea
               id="edit-memo"
               rows={3}
               value={memo}
               onChange={(e) => setMemo(e.target.value)}
-              placeholder="セール待ち、週末に4人でやりたい、など"
-              className="w-full rounded-2xl border border-[#D8E6F6] bg-[#FAFDFE] p-3.5 text-base text-[#2B4865] placeholder:text-[#96ADC6] focus:border-[#7CB9F7] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#7CB9F7]/25 sm:text-sm"
+              placeholder="セール待ち、週末に4人でやりたい、など（空にすると自分のメモを削除）"
+              className="w-full rounded-2xl border p-3.5 text-base placeholder:text-[#96ADC6] focus:bg-white focus:outline-none focus:ring-2 sm:text-sm"
+              style={
+                myCommentStyle
+                  ? {
+                      backgroundColor: myCommentStyle.bg,
+                      borderColor: myCommentStyle.border,
+                      color: myCommentStyle.text,
+                    }
+                  : {
+                      backgroundColor: "#FAFDFE",
+                      borderColor: "#D8E6F6",
+                      color: "#2B4865",
+                    }
+              }
             />
           </div>
 

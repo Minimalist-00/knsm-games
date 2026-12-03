@@ -185,11 +185,13 @@ export function QuickAddBar({
         targetStatus === "wishlist" && currentMemberId
           ? currentMemberId
           : undefined;
+      const memoAuthorId = currentMemberId ?? undefined;
       const payload = selectedCandidate
         ? {
             steamAppId: selectedCandidate.appId,
             status: targetStatus,
             memo,
+            memoAuthorId,
             memberIds: selectedMemberIds,
             votedByMemberId,
           }
@@ -197,6 +199,7 @@ export function QuickAddBar({
             input: query.trim(),
             status: targetStatus,
             memo,
+            memoAuthorId,
             memberIds: selectedMemberIds,
             votedByMemberId,
           };

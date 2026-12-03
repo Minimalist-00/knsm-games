@@ -23,10 +23,15 @@ import {
 import {
   formatJpy,
   type GameItem,
+  type MemberProfile,
   type RecommendationItem,
   type SteamPreviewData,
 } from "@/types/game";
-import { getMemberColor } from "@/lib/members";
+import {
+  MEMBERS,
+  getMemberColor,
+  getMemberCommentStyle,
+} from "@/lib/members";
 import { HlsVideoPlayer } from "./HlsVideoPlayer";
 
 export type DetailModalTarget =
@@ -35,6 +40,7 @@ export type DetailModalTarget =
 
 interface DiscoverDetailModalProps {
   target: DetailModalTarget | null;
+  members?: MemberProfile[];
   currentMemberId?: string | null;
   onClose: () => void;
   onAddToWishlist: (item: RecommendationItem) => Promise<void> | void;
@@ -50,6 +56,7 @@ type MediaSelection =
 
 export function DiscoverDetailModal({
   target,
+  members = [],
   currentMemberId = null,
   onClose,
   onAddToWishlist,
@@ -363,18 +370,75 @@ export function DiscoverDetailModal({
                 </p>
               </div>
             ) : (
-              <div className="flex items-start gap-2">
-                <MessageSquareText className="mt-0.5 h-4 w-4 shrink-0 text-[#5D9FE9]" />
-                <div className="space-y-0.5">
+              <div className="flex-1 space-y-2">
+                <div className="flex items-center gap-1.5">
+                  <MessageSquareText className="h-3.5 w-3.5 shrink-0 text-[#5D9FE9]" />
                   <p className="text-[11px] font-bold uppercase tracking-wider text-[#5D9FE9]">
                     KNSM メモ
                   </p>
-                  <p className="text-sm font-medium text-[#2B4865]">
-                    {wishlistGame!.memo
-                      ? wishlistGame!.memo
-                      : "メモはまだありません"}
-                  </p>
                 </div>
+                {(() => {
+                  const entries = MEMBERS.map((cfg) => {
+                    const text = (
+                      wishlistGame!.memberMemos?.[cfg.id] ?? ""
+                    ).trim();
+                    if (!text) return null;
+                    const profile = members.find((m) => m.id === cfg.id);
+                    return {
+                      memberId: cfg.id,
+                      name: profile?.name ?? cfg.name,
+                      avatarUrl: profile?.avatarUrl ?? null,
+                      text,
+                      style: getMemberCommentStyle(cfg.id),
+                    };
+                  }).filter((e): e is NonNullable<typeof e> => e !== null);
+
+                  if (entries.length === 0) {
+                    return (
+                      <p className="text-sm font-medium text-[#7A92AD]">
+                        メモはまだありません
+                      </p>
+                    );
+                  }
+
+                  return (
+                    <div className="space-y-1.5">
+                      {entries.map((entry) => (
+                        <div
+                          key={entry.memberId}
+                          className="flex items-start gap-2 rounded-xl border px-2.5 py-1.5 text-xs leading-relaxed"
+                          style={{
+                            backgroundColor: entry.style.bg,
+                            borderColor: entry.style.border,
+                            color: entry.style.text,
+                          }}
+                        >
+                          <span
+                            title={entry.name}
+                            className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center overflow-hidden rounded-full bg-white text-[9px] font-bold"
+                            style={{
+                              boxShadow: `0 0 0 1.5px ${entry.style.ring}`,
+                              color: entry.style.ring,
+                            }}
+                          >
+                            {entry.avatarUrl ? (
+                              <img
+                                src={entry.avatarUrl}
+                                alt={entry.name}
+                                className="h-full w-full object-cover"
+                              />
+                            ) : (
+                              <span>{entry.name.slice(0, 1)}</span>
+                            )}
+                          </span>
+                          <p className="flex-1 break-all [line-break:anywhere]">
+                            {entry.text}
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+                  );
+                })()}
               </div>
             )}
 

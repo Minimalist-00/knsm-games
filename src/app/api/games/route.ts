@@ -28,6 +28,7 @@ interface CreateGameBody {
   steamAppId?: number;
   status?: GameStatus;
   memo?: string;
+  memoAuthorId?: string;
   playerCount?: string;
   maxPlayers?: number | null;
   memberIds?: string[];
@@ -132,6 +133,17 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    const memoAuthorId =
+      typeof body.memoAuthorId === "string" &&
+      ALL_MEMBER_IDS.includes(body.memoAuthorId)
+        ? body.memoAuthorId
+        : typeof body.votedByMemberId === "string" &&
+          ALL_MEMBER_IDS.includes(body.votedByMemberId)
+        ? body.votedByMemberId
+        : null;
+    const memberMemos: Record<string, string> =
+      memo && memoAuthorId ? { [memoAuthorId]: memo } : {};
+
     const [inserted] = await db
       .insert(games)
       .values({
@@ -141,6 +153,7 @@ export async function POST(request: NextRequest) {
         storeUrl: details.storeUrl,
         status,
         memo,
+        memberMemos,
         playerCount,
         maxPlayers,
         memberIds,

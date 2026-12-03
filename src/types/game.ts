@@ -19,6 +19,7 @@ export interface GameItem {
   storeUrl: string;
   status: GameStatus;
   memo: string;
+  memberMemos: Record<string, string>;
   playerCount: string;
   maxPlayers: number | null;
   memberIds: string[];

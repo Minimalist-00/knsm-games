@@ -324,6 +324,7 @@ export function GamesApp() {
           steamAppId: item.steamAppId,
           status: "wishlist",
           memo,
+          memoAuthorId: currentMemberId ?? undefined,
           memberIds,
           votedByMemberId: currentMemberId ?? undefined,
         }),
@@ -587,10 +588,17 @@ export function GamesApp() {
     memberIds: string[]
   ) => {
     try {
+      const payload = currentMemberId
+        ? {
+            memberMemo: { memberId: currentMemberId, text: memo },
+            maxPlayers,
+            memberIds,
+          }
+        : { memo, maxPlayers, memberIds };
       const res = await fetch(`/api/games/${id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ memo, maxPlayers, memberIds }),
+        body: JSON.stringify(payload),
       });
       if (!res.ok) throw new Error("Save failed");
       const data = (await res.json()) as { game: GameItem };
@@ -932,6 +940,7 @@ export function GamesApp() {
           }
           return null;
         })()}
+        members={members}
         currentMemberId={currentMemberId}
         onClose={() => {
           setSelectedDiscoverItem(null);
@@ -961,6 +970,7 @@ export function GamesApp() {
       <EditGameModal
         game={editingGame}
         members={members}
+        currentMemberId={currentMemberId}
         onClose={() => setEditingGame(null)}
         onSave={handleSaveEdit}
       />

@@ -6,6 +6,10 @@ import { ALL_MEMBER_IDS } from "@/lib/members";
 
 interface PatchGameBody {
   memo?: string;
+  memberMemo?: {
+    memberId: string;
+    text: string;
+  };
   playerCount?: string;
   maxPlayers?: number | null;
   memberIds?: string[];
@@ -38,7 +42,41 @@ export async function PATCH(
       updatedAt: new Date(),
     };
 
-    if (typeof body.memo === "string") {
+    if (
+      body.memberMemo &&
+      typeof body.memberMemo.memberId === "string" &&
+      ALL_MEMBER_IDS.includes(body.memberMemo.memberId) &&
+      typeof body.memberMemo.text === "string"
+    ) {
+      const [current] = await db
+        .select({
+          memo: games.memo,
+          memberMemos: games.memberMemos,
+        })
+        .from(games)
+        .where(eq(games.id, id))
+        .limit(1);
+
+      const nextMemberMemos: Record<string, string> = {
+        ...(current?.memberMemos ?? {}),
+      };
+      const trimmedText = body.memberMemo.text.trim();
+      if (trimmedText) {
+        nextMemberMemos[body.memberMemo.memberId] = trimmedText;
+      } else {
+        delete nextMemberMemos[body.memberMemo.memberId];
+      }
+
+      const combinedMemo = ALL_MEMBER_IDS.map((mid) => nextMemberMemos[mid])
+        .filter((t): t is string => Boolean(t && t.trim()))
+        .join(" / ");
+
+      updates.memberMemos = nextMemberMemos;
+      updates.memo = combinedMemo;
+      if (current && current.memo !== combinedMemo) {
+        updates.sentimentScore = null;
+      }
+    } else if (typeof body.memo === "string") {
       const nextMemo = body.memo.trim();
       const [current] = await db
         .select({ memo: games.memo })
