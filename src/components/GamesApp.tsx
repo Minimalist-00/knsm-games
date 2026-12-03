@@ -19,7 +19,10 @@ import {
 } from "./FilterBar";
 import { GameCard } from "./GameCard";
 import { DiscoverCard } from "./DiscoverCard";
-import { DiscoverDetailModal } from "./DiscoverDetailModal";
+import {
+  DiscoverDetailModal,
+  type DetailModalTarget,
+} from "./DiscoverDetailModal";
 import { EditGameModal, DeleteConfirmModal } from "./EditGameModal";
 import { FullPageSkeleton, CardGridSkeleton } from "./SkeletonLoader";
 import { ToastContainer } from "./ToastContainer";
@@ -70,6 +73,9 @@ export function GamesApp() {
   const [isResettingDismissed, setIsResettingDismissed] = useState(false);
   const [selectedDiscoverItem, setSelectedDiscoverItem] =
     useState<RecommendationItem | null>(null);
+  const [previewWishlistGameId, setPreviewWishlistGameId] = useState<
+    number | null
+  >(null);
 
   const [editingGame, setEditingGame] = useState<GameItem | null>(null);
   const [deletingGame, setDeletingGame] = useState<GameItem | null>(null);
@@ -614,6 +620,11 @@ export function GamesApp() {
                     onToggleStatus={handleToggleStatus}
                     onEdit={setEditingGame}
                     onDelete={setDeletingGame}
+                    onOpenPreview={
+                      activeTab === "wishlist"
+                        ? (g) => setPreviewWishlistGameId(g.id)
+                        : undefined
+                    }
                   />
                 ))}
               </div>
@@ -623,10 +634,33 @@ export function GamesApp() {
       </main>
 
       <DiscoverDetailModal
-        item={selectedDiscoverItem}
-        onClose={() => setSelectedDiscoverItem(null)}
+        target={(() => {
+          if (selectedDiscoverItem) {
+            return {
+              kind: "discover",
+              item: selectedDiscoverItem,
+            } satisfies DetailModalTarget;
+          }
+          if (previewWishlistGameId !== null) {
+            const found = games.find((g) => g.id === previewWishlistGameId);
+            if (found) {
+              return {
+                kind: "wishlist",
+                game: found,
+              } satisfies DetailModalTarget;
+            }
+          }
+          return null;
+        })()}
+        onClose={() => {
+          setSelectedDiscoverItem(null);
+          setPreviewWishlistGameId(null);
+        }}
         onAddToWishlist={handleAddDiscoverToWishlist}
         onDismiss={handleDismissDiscover}
+        onToggleFavorite={handleToggleFavorite}
+        onToggleStatus={handleToggleStatus}
+        onEditGame={setEditingGame}
       />
 
       <EditGameModal

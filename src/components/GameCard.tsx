@@ -25,6 +25,7 @@ interface GameCardProps {
   onToggleStatus: (game: GameItem) => void;
   onEdit: (game: GameItem) => void;
   onDelete: (game: GameItem) => void;
+  onOpenPreview?: (game: GameItem) => void;
 }
 
 export function GameCard({
@@ -34,6 +35,7 @@ export function GameCard({
   onToggleStatus,
   onEdit,
   onDelete,
+  onOpenPreview,
 }: GameCardProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -88,27 +90,47 @@ export function GameCard({
         menuOpen ? "z-20" : "z-0"
       }`}
     >
-      {/* 上部: サムネイル (16:9、クリックでSteamストアを新規タブで開く) */}
+      {/* 上部: サムネイル (16:9、やりたいは詳細モーダル / プレイ済みはSteamストアを開く) */}
       <div className="relative aspect-video w-full overflow-hidden rounded-t-2xl bg-[#EAF1FA] sm:rounded-t-3xl">
-        <a
-          href={game.storeUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          aria-label={`${game.title} のSteamストアページを開く`}
-          className="block h-full w-full"
-        >
-          <img
-            src={game.headerImage}
-            alt={game.title}
-            loading="lazy"
-            className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
-          />
-          <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#1E3550]/25 via-transparent to-[#1E3550]/15 opacity-70 transition-opacity group-hover:opacity-90" />
-          <span className="pointer-events-none absolute bottom-2 right-2 hidden items-center gap-1 rounded-full bg-[#1E3550]/65 px-2.5 py-0.5 text-[11px] font-medium text-white/95 opacity-0 backdrop-blur-xs transition-opacity group-hover:opacity-100 sm:flex">
-            Steam
-            <ExternalLink className="h-3 w-3" />
-          </span>
-        </a>
+        {!isPlayed && onOpenPreview ? (
+          <button
+            type="button"
+            onClick={() => onOpenPreview(game)}
+            aria-label={`${game.title} の詳細を見る`}
+            className="block h-full w-full text-left"
+          >
+            <img
+              src={game.headerImage}
+              alt={game.title}
+              loading="lazy"
+              className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+            />
+            <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#1E3550]/25 via-transparent to-[#1E3550]/15 opacity-70 transition-opacity group-hover:opacity-90" />
+            <span className="pointer-events-none absolute bottom-2 right-2 hidden items-center gap-1 rounded-full bg-[#1E3550]/65 px-2.5 py-0.5 text-[11px] font-medium text-white/95 opacity-0 backdrop-blur-xs transition-opacity group-hover:opacity-100 sm:flex">
+              詳細を見る
+            </span>
+          </button>
+        ) : (
+          <a
+            href={game.storeUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label={`${game.title} のSteamストアページを開く`}
+            className="block h-full w-full"
+          >
+            <img
+              src={game.headerImage}
+              alt={game.title}
+              loading="lazy"
+              className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+            />
+            <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#1E3550]/25 via-transparent to-[#1E3550]/15 opacity-70 transition-opacity group-hover:opacity-90" />
+            <span className="pointer-events-none absolute bottom-2 right-2 hidden items-center gap-1 rounded-full bg-[#1E3550]/65 px-2.5 py-0.5 text-[11px] font-medium text-white/95 opacity-0 backdrop-blur-xs transition-opacity group-hover:opacity-100 sm:flex">
+              Steam
+              <ExternalLink className="h-3 w-3" />
+            </span>
+          </a>
+        )}
 
         {/* 左上バッジ: 割引中 / 発売前（プレイ済みでは非表示） */}
         {!isPlayed && (
@@ -155,13 +177,29 @@ export function GameCard({
         {/* タイトル + OSアイコン（インライン中央揃え）+ 右上「…」メニュー */}
         <div className="space-y-1">
           <div className="flex items-start justify-between gap-1">
-            <h2 className="line-clamp-2 flex-1 text-[13px] font-bold leading-snug text-[#2B4865] sm:text-[15px]">
-              <span>{game.title}</span>
-              <PlatformIcons
-                supportsWindows={game.supportsWindows}
-                supportsMac={game.supportsMac}
-              />
-            </h2>
+            {!isPlayed && onOpenPreview ? (
+              <button
+                type="button"
+                onClick={() => onOpenPreview(game)}
+                className="flex-1 text-left"
+              >
+                <h2 className="line-clamp-2 text-[13px] font-bold leading-snug text-[#2B4865] transition-colors group-hover:text-[#4A89DC] sm:text-[15px]">
+                  <span>{game.title}</span>
+                  <PlatformIcons
+                    supportsWindows={game.supportsWindows}
+                    supportsMac={game.supportsMac}
+                  />
+                </h2>
+              </button>
+            ) : (
+              <h2 className="line-clamp-2 flex-1 text-[13px] font-bold leading-snug text-[#2B4865] sm:text-[15px]">
+                <span>{game.title}</span>
+                <PlatformIcons
+                  supportsWindows={game.supportsWindows}
+                  supportsMac={game.supportsMac}
+                />
+              </h2>
+            )}
 
             {/* 右上「…」アクションメニュー */}
             <div ref={menuRef} className="relative shrink-0">
@@ -240,7 +278,13 @@ export function GameCard({
           </div>
 
           {!isPlayed && (
-            <div className="flex flex-wrap items-center justify-between gap-1 sm:gap-2">
+            <button
+              type="button"
+              onClick={onOpenPreview ? () => onOpenPreview(game) : undefined}
+              className={`flex w-full flex-wrap items-center justify-between gap-1 text-left sm:gap-2 ${
+                onOpenPreview ? "cursor-pointer" : "cursor-default"
+              }`}
+            >
               {game.comingSoon ? (
                 <div className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-600 sm:text-xs">
                   <Calendar className="h-3 w-3 shrink-0 sm:h-3.5 sm:w-3.5" />
@@ -279,7 +323,7 @@ export function GameCard({
                     : game.playerCount}
                 </span>
               )}
-            </div>
+            </button>
           )}
         </div>
 

@@ -14,19 +14,33 @@ import {
   Clock,
   ChevronDown,
   ChevronUp,
+  Star,
+  CheckCircle2,
+  Pencil,
+  Users,
+  Calendar,
+  MessageSquareText,
 } from "lucide-react";
 import {
   formatJpy,
+  type GameItem,
   type RecommendationItem,
   type SteamPreviewData,
 } from "@/types/game";
 import { HlsVideoPlayer } from "./HlsVideoPlayer";
 
+export type DetailModalTarget =
+  | { kind: "discover"; item: RecommendationItem }
+  | { kind: "wishlist"; game: GameItem };
+
 interface DiscoverDetailModalProps {
-  item: RecommendationItem | null;
+  target: DetailModalTarget | null;
   onClose: () => void;
   onAddToWishlist: (item: RecommendationItem) => Promise<void>;
   onDismiss: (item: RecommendationItem) => Promise<void>;
+  onToggleFavorite?: (game: GameItem) => void;
+  onToggleStatus?: (game: GameItem) => Promise<void> | void;
+  onEditGame?: (game: GameItem) => void;
 }
 
 type MediaSelection =
@@ -34,10 +48,13 @@ type MediaSelection =
   | { kind: "screenshot"; index: number };
 
 export function DiscoverDetailModal({
-  item,
+  target,
   onClose,
   onAddToWishlist,
   onDismiss,
+  onToggleFavorite,
+  onToggleStatus,
+  onEditGame,
 }: DiscoverDetailModalProps) {
   const [preview, setPreview] = useState<SteamPreviewData | null>(null);
   const [isLoading, setIsLoading] = useState(false);
@@ -46,12 +63,22 @@ export function DiscoverDetailModal({
     kind: "screenshot",
     index: 0,
   });
-  const [expandedReviews, setExpandedReviews] = useState<Record<string, boolean>>({});
+  const [expandedReviews, setExpandedReviews] = useState<
+    Record<string, boolean>
+  >({});
   const [isAdding, setIsAdding] = useState(false);
   const [isDismissing, setIsDismissing] = useState(false);
+  const [isMovingStatus, setIsMovingStatus] = useState(false);
+
+  const steamAppId =
+    target?.kind === "discover"
+      ? target.item.steamAppId
+      : target?.kind === "wishlist"
+      ? target.game.steamAppId
+      : null;
 
   useEffect(() => {
-    if (!item) {
+    if (!steamAppId) {
       setPreview(null);
       setLoadError(null);
       return;
@@ -63,7 +90,7 @@ export function DiscoverDetailModal({
     setPreview(null);
     setExpandedReviews({});
 
-    fetch(`/api/steam/preview/${item.steamAppId}`)
+    fetch(`/api/steam/preview/${steamAppId}`)
       .then(async (res) => {
         if (!res.ok) throw new Error("詳細情報の取得に失敗しました");
         return (await res.json()) as { preview: SteamPreviewData };
@@ -90,31 +117,71 @@ export function DiscoverDetailModal({
     return () => {
       cancelled = true;
     };
-  }, [item]);
+  }, [steamAppId]);
 
   useEffect(() => {
-    if (!item) return;
+    if (!target) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
     };
     document.addEventListener("keydown", handleKeyDown);
     return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [item, onClose]);
+  }, [target, onClose]);
 
-  if (!item) return null;
+  if (!target) return null;
+
+  const isDiscover = target.kind === "discover";
+  const discoverItem = target.kind === "discover" ? target.item : null;
+  const wishlistGame = target.kind === "wishlist" ? target.game : null;
+
+  const title = discoverItem ? discoverItem.title : wishlistGame!.title;
+  const headerImage = discoverItem
+    ? discoverItem.headerImage
+    : wishlistGame!.headerImage;
+  const storeUrl = discoverItem
+    ? discoverItem.storeUrl
+    : wishlistGame!.storeUrl;
+  const isFree = discoverItem ? discoverItem.isFree : wishlistGame!.isFree;
+  const comingSoon = wishlistGame ? wishlistGame.comingSoon : false;
+  const priceInitial = discoverItem
+    ? discoverItem.priceInitial
+    : wishlistGame!.priceInitial;
+  const priceFinal = discoverItem
+    ? discoverItem.priceFinal
+    : wishlistGame!.priceFinal;
+  const discountPercent = discoverItem
+    ? discoverItem.discountPercent
+    : wishlistGame!.discountPercent;
+  const releaseDateText = discoverItem
+    ? discoverItem.releaseDateText
+    : wishlistGame!.releaseDateText !== "None"
+    ? wishlistGame!.releaseDateText
+    : "";
 
   const hasDiscount =
-    !item.isFree &&
-    item.discountPercent > 0 &&
-    item.priceInitial !== null &&
-    item.priceFinal !== null &&
-    item.priceFinal < item.priceInitial;
+    !comingSoon &&
+    !isFree &&
+    discountPercent > 0 &&
+    priceInitial !== null &&
+    priceFinal !== null &&
+    priceFinal < priceInitial;
+
+  const displayTags = Array.from(
+    new Set(
+      discoverItem
+        ? [...discoverItem.genres, ...discoverItem.tags]
+        : [
+            ...(preview?.genres ?? wishlistGame!.genres),
+            ...wishlistGame!.categories,
+          ]
+    )
+  ).slice(0, 10);
 
   const handleAdd = async () => {
-    if (isAdding || isDismissing) return;
+    if (!discoverItem || isAdding || isDismissing) return;
     setIsAdding(true);
     try {
-      await onAddToWishlist(item);
+      await onAddToWishlist(discoverItem);
       onClose();
     } finally {
       setIsAdding(false);
@@ -122,13 +189,24 @@ export function DiscoverDetailModal({
   };
 
   const handleDismiss = async () => {
-    if (isAdding || isDismissing) return;
+    if (!discoverItem || isAdding || isDismissing) return;
     setIsDismissing(true);
     try {
-      await onDismiss(item);
+      await onDismiss(discoverItem);
       onClose();
     } finally {
       setIsDismissing(false);
+    }
+  };
+
+  const handleMoveToPlayed = async () => {
+    if (!wishlistGame || !onToggleStatus || isMovingStatus) return;
+    setIsMovingStatus(true);
+    try {
+      await onToggleStatus(wishlistGame);
+      onClose();
+    } finally {
+      setIsMovingStatus(false);
     }
   };
 
@@ -157,71 +235,146 @@ export function DiscoverDetailModal({
         <div className="flex items-start justify-between gap-3 border-b border-[#EDF3FA] px-4 py-3.5 sm:px-6 sm:py-4">
           <div className="min-w-0 flex-1">
             <div className="mb-1 flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-[#5B9FEF] to-[#4A89DC] px-2.5 py-0.5 text-xs font-bold text-white">
-                <Sparkles className="h-3 w-3" />
-                おすすめ {item.matchScore}%
-              </span>
-              {item.reviewScorePercent !== null && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-[#EFF5FC] px-2.5 py-0.5 text-xs font-semibold text-[#3B5B7C]">
-                  <ThumbsUp className="h-3 w-3 text-[#5D9FE9]" />
-                  Steam好評率 {item.reviewScorePercent}%
-                  {item.reviewCount ? ` (${item.reviewCount.toLocaleString()}件)` : ""}
-                </span>
+              {discoverItem ? (
+                <>
+                  <span className="inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-[#5B9FEF] to-[#4A89DC] px-2.5 py-0.5 text-xs font-bold text-white">
+                    <Sparkles className="h-3 w-3" />
+                    おすすめ {discoverItem.matchScore}%
+                  </span>
+                  {discoverItem.reviewScorePercent !== null && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-[#EFF5FC] px-2.5 py-0.5 text-xs font-semibold text-[#3B5B7C]">
+                      <ThumbsUp className="h-3 w-3 text-[#5D9FE9]" />
+                      Steam好評率 {discoverItem.reviewScorePercent}%
+                      {discoverItem.reviewCount
+                        ? ` (${discoverItem.reviewCount.toLocaleString()}件)`
+                        : ""}
+                    </span>
+                  )}
+                </>
+              ) : (
+                <>
+                  {wishlistGame!.comingSoon && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-amber-500 px-2.5 py-0.5 text-xs font-bold text-white">
+                      <Calendar className="h-3 w-3" />
+                      発売前
+                    </span>
+                  )}
+                  {(wishlistGame!.maxPlayers !== null ||
+                    wishlistGame!.playerCount) && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-[#EFF5FC] px-2.5 py-0.5 text-xs font-semibold text-[#3B5B7C]">
+                      <Users className="h-3 w-3 text-[#5D9FE9]" />
+                      {wishlistGame!.maxPlayers !== null
+                        ? `最大${wishlistGame!.maxPlayers}人`
+                        : wishlistGame!.playerCount}
+                    </span>
+                  )}
+                </>
               )}
-              {item.releaseDateText && (
+
+              {releaseDateText && (
                 <span className="text-xs text-[#6B84A0]">
-                  発売: {item.releaseDateText}
+                  発売: {releaseDateText}
                 </span>
               )}
             </div>
+
             <h2
               id="discover-modal-title"
               className="text-base font-bold text-[#2B4865] sm:text-xl"
             >
-              {item.title}
+              {title}
             </h2>
           </div>
 
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="モーダルを閉じる"
-            className="shrink-0 rounded-full p-1.5 text-[#8BA4BF] transition hover:bg-[#EFF5FC] hover:text-[#2B4865]"
-          >
-            <X className="h-5 w-5" />
-          </button>
+          <div className="flex shrink-0 items-center gap-1.5">
+            {wishlistGame && onToggleFavorite && (
+              <button
+                type="button"
+                onClick={() => onToggleFavorite(wishlistGame)}
+                aria-label={
+                  wishlistGame.isFavorite
+                    ? `${wishlistGame.title}のお気に入りを解除`
+                    : `${wishlistGame.title}をお気に入りに追加`
+                }
+                aria-pressed={wishlistGame.isFavorite}
+                className={`flex h-8 w-8 items-center justify-center rounded-full border transition active:scale-90 ${
+                  wishlistGame.isFavorite
+                    ? "border-[#F4C46D] bg-[#FFF9EC] text-amber-400"
+                    : "border-[#DCE8F6] bg-white text-[#8BA4BF] hover:text-amber-400"
+                }`}
+              >
+                <Star
+                  className={`h-4 w-4 ${
+                    wishlistGame.isFavorite ? "fill-amber-400" : ""
+                  }`}
+                />
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="モーダルを閉じる"
+              className="rounded-full p-1.5 text-[#8BA4BF] transition hover:bg-[#EFF5FC] hover:text-[#2B4865]"
+            >
+              <X className="h-5 w-5" />
+            </button>
+          </div>
         </div>
 
         {/* スクロール可能な本文 */}
         <div className="flex-1 space-y-5 overflow-y-auto px-4 py-4 sm:px-6 sm:py-5">
-          {/* おすすめ理由 & 価格 */}
+          {/* サマリー帯（おすすめ理由 or やりたいメモ・価格） */}
           <div className="flex flex-col justify-between gap-3 rounded-2xl border border-[#DCE8F6] bg-[#F6FAFF] px-4 py-3 sm:flex-row sm:items-center">
-            <div className="space-y-0.5">
-              <p className="text-[11px] font-bold uppercase tracking-wider text-[#5D9FE9]">
-                KNSMへのおすすめ理由
-              </p>
-              <p className="text-sm font-semibold text-[#2B4865]">
-                {item.reason}
-              </p>
-            </div>
+            {discoverItem ? (
+              <div className="space-y-0.5">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-[#5D9FE9]">
+                  KNSMへのおすすめ理由
+                </p>
+                <p className="text-sm font-semibold text-[#2B4865]">
+                  {discoverItem.reason}
+                </p>
+              </div>
+            ) : (
+              <div className="flex items-start gap-2">
+                <MessageSquareText className="mt-0.5 h-4 w-4 shrink-0 text-[#5D9FE9]" />
+                <div className="space-y-0.5">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-[#5D9FE9]">
+                    KNSM メモ
+                  </p>
+                  <p className="text-sm font-medium text-[#2B4865]">
+                    {wishlistGame!.memo
+                      ? wishlistGame!.memo
+                      : "メモはまだありません"}
+                  </p>
+                </div>
+              </div>
+            )}
+
             <div className="shrink-0 text-left sm:text-right">
-              {item.isFree ? (
-                <span className="text-base font-bold text-emerald-600">無料</span>
+              {comingSoon ? (
+                <span className="text-sm font-bold text-amber-600">
+                  発売予定: {releaseDateText || "未定"}
+                </span>
+              ) : isFree ? (
+                <span className="text-base font-bold text-emerald-600">
+                  無料
+                </span>
               ) : hasDiscount ? (
                 <div className="flex items-baseline gap-2 sm:justify-end">
                   <span className="rounded-full bg-emerald-500 px-2 py-0.5 text-xs font-bold text-white">
-                    -{item.discountPercent}%
+                    -{discountPercent}%
                   </span>
                   <span className="text-xs text-[#90A6BF] line-through">
-                    {formatJpy(item.priceInitial!)}
+                    {formatJpy(priceInitial!)}
                   </span>
                   <span className="text-base font-bold text-emerald-600">
-                    {formatJpy(item.priceFinal!)}
+                    {formatJpy(priceFinal!)}
                   </span>
                 </div>
-              ) : item.priceFinal !== null ? (
+              ) : priceFinal !== null ? (
                 <span className="text-base font-bold text-[#2B4865]">
-                  {formatJpy(item.priceFinal)}
+                  {formatJpy(priceFinal)}
                 </span>
               ) : (
                 <span className="text-xs font-medium text-[#8BA4BF]">
@@ -237,26 +390,26 @@ export function DiscoverDetailModal({
               <div className="aspect-video w-full rounded-2xl skeleton-shimmer" />
             ) : activeMovie ? (
               <HlsVideoPlayer
-                title={activeMovie.name || item.title}
-                poster={activeMovie.thumbnail || item.headerImage}
+                title={activeMovie.name || title}
+                poster={activeMovie.thumbnail || headerImage}
                 mp4Url={activeMovie.mp4Url}
                 webmUrl={activeMovie.webmUrl}
                 hlsUrl={activeMovie.hlsUrl}
-                storeUrl={item.storeUrl}
+                storeUrl={storeUrl}
               />
             ) : activeScreenshot ? (
               <div className="overflow-hidden rounded-2xl bg-[#16273B]">
                 <img
                   src={activeScreenshot.full}
-                  alt={`${item.title} スクリーンショット`}
+                  alt={`${title} スクリーンショット`}
                   className="aspect-video w-full object-contain"
                 />
               </div>
             ) : (
               <div className="overflow-hidden rounded-2xl bg-[#EAF1FA]">
                 <img
-                  src={item.headerImage}
-                  alt={item.title}
+                  src={headerImage}
+                  alt={title}
                   className="aspect-video w-full object-cover"
                 />
               </div>
@@ -283,7 +436,7 @@ export function DiscoverDetailModal({
                       }`}
                     >
                       <img
-                        src={movie.thumbnail || item.headerImage}
+                        src={movie.thumbnail || headerImage}
                         alt={movie.name}
                         className="h-full w-full object-cover"
                       />
@@ -325,24 +478,20 @@ export function DiscoverDetailModal({
               </div>
             )}
 
-            {loadError && (
-              <p className="text-xs text-rose-500">{loadError}</p>
-            )}
+            {loadError && <p className="text-xs text-rose-500">{loadError}</p>}
           </div>
 
           {/* ジャンル・タグ */}
-          {(item.tags.length > 0 || item.genres.length > 0) && (
+          {displayTags.length > 0 && (
             <div className="flex flex-wrap gap-1.5">
-              {Array.from(new Set([...item.genres, ...item.tags]))
-                .slice(0, 10)
-                .map((tag) => (
-                  <span
-                    key={tag}
-                    className="rounded-full border border-[#DCE8F6] bg-[#FAFDFE] px-2.5 py-0.5 text-xs font-medium text-[#46678A]"
-                  >
-                    {tag}
-                  </span>
-                ))}
+              {displayTags.map((tag) => (
+                <span
+                  key={tag}
+                  className="rounded-full border border-[#DCE8F6] bg-[#FAFDFE] px-2.5 py-0.5 text-xs font-medium text-[#46678A]"
+                >
+                  {tag}
+                </span>
+              ))}
             </div>
           )}
 
@@ -359,7 +508,7 @@ export function DiscoverDetailModal({
               <p className="whitespace-pre-line text-xs leading-relaxed text-[#3B5B7C] sm:text-sm">
                 {preview?.aboutTheGame ||
                   preview?.shortDescription ||
-                  item.shortDescription ||
+                  discoverItem?.shortDescription ||
                   "説明文が取得できませんでした。"}
               </p>
             )}
@@ -371,12 +520,13 @@ export function DiscoverDetailModal({
               <h3 className="text-sm font-bold text-[#2B4865]">
                 Steam日本語レビュー
               </h3>
-              {preview?.reviewSummary && preview.reviewSummary.totalReviews > 0 && (
-                <span className="text-xs text-[#6B84A0]">
-                  好評 {preview.reviewSummary.totalPositive.toLocaleString()} /{" "}
-                  {preview.reviewSummary.totalReviews.toLocaleString()}件
-                </span>
-              )}
+              {preview?.reviewSummary &&
+                preview.reviewSummary.totalReviews > 0 && (
+                  <span className="text-xs text-[#6B84A0]">
+                    好評 {preview.reviewSummary.totalPositive.toLocaleString()}{" "}
+                    / {preview.reviewSummary.totalReviews.toLocaleString()}件
+                  </span>
+                )}
             </div>
 
             {isLoading ? (
@@ -388,7 +538,9 @@ export function DiscoverDetailModal({
               <div className="space-y-2.5">
                 {preview.reviews.map((rev) => {
                   const isLong = rev.review.length > 180;
-                  const isExpanded = Boolean(expandedReviews[rev.recommendationId]);
+                  const isExpanded = Boolean(
+                    expandedReviews[rev.recommendationId]
+                  );
                   const shownText =
                     isLong && !isExpanded
                       ? `${rev.review.slice(0, 180)}…`
@@ -463,38 +615,72 @@ export function DiscoverDetailModal({
 
         {/* 固定フッターアクション */}
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#EDF3FA] bg-white px-4 py-3 sm:px-6 sm:py-3.5">
-          <div className="flex flex-1 items-center gap-2">
-            <button
-              type="button"
-              onClick={handleAdd}
-              disabled={isAdding || isDismissing}
-              className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-full bg-gradient-to-r from-[#8BC4FC] to-[#6FAEF6] px-4 py-2.5 text-xs font-bold text-white shadow-[0_6px_16px_-4px_rgba(111,174,246,0.6)] transition hover:brightness-105 active:scale-[0.98] disabled:opacity-60 sm:flex-none sm:px-6 sm:text-sm"
-            >
-              {isAdding ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <Plus className="h-4 w-4" />
-              )}
-              <span>やりたいに追加</span>
-            </button>
+          {isDiscover ? (
+            <div className="flex flex-1 items-center gap-2">
+              <button
+                type="button"
+                onClick={handleAdd}
+                disabled={isAdding || isDismissing}
+                className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-full bg-gradient-to-r from-[#8BC4FC] to-[#6FAEF6] px-4 py-2.5 text-xs font-bold text-white shadow-[0_6px_16px_-4px_rgba(111,174,246,0.6)] transition hover:brightness-105 active:scale-[0.98] disabled:opacity-60 sm:flex-none sm:px-6 sm:text-sm"
+              >
+                {isAdding ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Plus className="h-4 w-4" />
+                )}
+                <span>やりたいに追加</span>
+              </button>
 
-            <button
-              type="button"
-              onClick={handleDismiss}
-              disabled={isAdding || isDismissing}
-              className="inline-flex items-center justify-center gap-1.5 rounded-full border border-[#DCE8F6] bg-white px-4 py-2.5 text-xs font-semibold text-[#5B7896] transition hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600 active:scale-[0.98] disabled:opacity-60 sm:text-sm"
-            >
-              {isDismissing ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <EyeOff className="h-4 w-4" />
+              <button
+                type="button"
+                onClick={handleDismiss}
+                disabled={isAdding || isDismissing}
+                className="inline-flex items-center justify-center gap-1.5 rounded-full border border-[#DCE8F6] bg-white px-4 py-2.5 text-xs font-semibold text-[#5B7896] transition hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600 active:scale-[0.98] disabled:opacity-60 sm:text-sm"
+              >
+                {isDismissing ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <EyeOff className="h-4 w-4" />
+                )}
+                <span>興味なし</span>
+              </button>
+            </div>
+          ) : (
+            <div className="flex flex-1 items-center gap-2">
+              {onToggleStatus && (
+                <button
+                  type="button"
+                  onClick={handleMoveToPlayed}
+                  disabled={isMovingStatus}
+                  className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-full bg-gradient-to-r from-[#8BC4FC] to-[#6FAEF6] px-4 py-2.5 text-xs font-bold text-white shadow-[0_6px_16px_-4px_rgba(111,174,246,0.6)] transition hover:brightness-105 active:scale-[0.98] disabled:opacity-60 sm:flex-none sm:px-5 sm:text-sm"
+                >
+                  {isMovingStatus ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <CheckCircle2 className="h-4 w-4" />
+                  )}
+                  <span>プレイ済みに移動</span>
+                </button>
               )}
-              <span>興味なし</span>
-            </button>
-          </div>
+
+              {onEditGame && wishlistGame && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onEditGame(wishlistGame);
+                  }}
+                  className="inline-flex items-center justify-center gap-1.5 rounded-full border border-[#DCE8F6] bg-white px-4 py-2.5 text-xs font-semibold text-[#3B5B7C] transition hover:border-[#8EC5FC] hover:bg-[#EFF5FE] active:scale-[0.98] sm:text-sm"
+                >
+                  <Pencil className="h-3.5 w-3.5" />
+                  <span>編集</span>
+                </button>
+              )}
+            </div>
+          )}
 
           <a
-            href={item.storeUrl}
+            href={storeUrl}
             target="_blank"
             rel="noopener noreferrer"
             className="inline-flex items-center gap-1 rounded-full border border-[#DCE8F6] bg-[#FAFDFE] px-3.5 py-2.5 text-xs font-semibold text-[#3B5B7C] transition hover:border-[#8EC5FC] hover:bg-[#EFF5FE]"
