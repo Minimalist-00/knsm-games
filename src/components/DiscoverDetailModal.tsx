@@ -406,7 +406,7 @@ export function DiscoverDetailModal({
                       {entries.map((entry) => (
                         <div
                           key={entry.memberId}
-                          className="flex items-start gap-2 rounded-xl border px-2.5 py-1.5 text-xs leading-relaxed"
+                          className="flex items-center gap-2 rounded-xl border px-2.5 py-1.5 text-xs leading-relaxed"
                           style={{
                             backgroundColor: entry.style.bg,
                             borderColor: entry.style.border,
@@ -415,7 +415,7 @@ export function DiscoverDetailModal({
                         >
                           <span
                             title={entry.name}
-                            className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center overflow-hidden rounded-full bg-white text-[9px] font-bold"
+                            className="inline-flex h-5 w-5 shrink-0 items-center justify-center overflow-hidden rounded-full bg-white text-[9px] font-bold"
                             style={{
                               boxShadow: `0 0 0 1.5px ${entry.style.ring}`,
                               color: entry.style.ring,

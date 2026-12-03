@@ -411,7 +411,7 @@ export function GameCard({
             commentEntries.map((entry) => (
               <div
                 key={entry.memberId}
-                className="flex w-full items-start gap-2 rounded-xl border px-2 py-1.5 text-[11px] leading-relaxed transition group-hover/memo:brightness-[0.97] sm:px-2.5 sm:py-2 sm:text-xs"
+                className="flex w-full items-center gap-2 rounded-xl border px-2 py-1.5 text-[11px] leading-relaxed transition group-hover/memo:brightness-[0.97] sm:px-2.5 sm:py-2 sm:text-xs"
                 style={{
                   backgroundColor: entry.style.bg,
                   borderColor: entry.style.border,
@@ -420,7 +420,7 @@ export function GameCard({
               >
                 <span
                   title={entry.name}
-                  className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center overflow-hidden rounded-full bg-white text-[9px] font-bold sm:h-6 sm:w-6 sm:text-[10px]"
+                  className="inline-flex h-5 w-5 shrink-0 items-center justify-center overflow-hidden rounded-full bg-white text-[9px] font-bold sm:h-6 sm:w-6 sm:text-[10px]"
                   style={{
                     boxShadow: `0 0 0 1.5px ${entry.style.ring}`,
                     color: entry.style.ring,

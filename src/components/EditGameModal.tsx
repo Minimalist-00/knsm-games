@@ -239,7 +239,7 @@ export function EditGameModal({
                 {otherComments.map((entry) => (
                   <div
                     key={entry.memberId}
-                    className="flex items-start gap-2 rounded-2xl border px-3 py-2 text-xs leading-relaxed"
+                    className="flex items-center gap-2 rounded-2xl border px-3 py-2 text-xs leading-relaxed"
                     style={{
                       backgroundColor: entry.style.bg,
                       borderColor: entry.style.border,
@@ -248,7 +248,7 @@ export function EditGameModal({
                   >
                     <span
                       title={entry.name}
-                      className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center overflow-hidden rounded-full bg-white text-[9px] font-bold"
+                      className="inline-flex h-5 w-5 shrink-0 items-center justify-center overflow-hidden rounded-full bg-white text-[9px] font-bold"
                       style={{
                         boxShadow: `0 0 0 1.5px ${entry.style.ring}`,
                         color: entry.style.ring,
