@@ -1,4 +1,4 @@
-import { eq, isNull, sql } from "drizzle-orm";
+import { and, eq, isNull, ne, sql } from "drizzle-orm";
 import { getDb } from "@/db";
 import {
   candidateGames,
@@ -7,7 +7,11 @@ import {
   recommendationCache,
 } from "@/db/schema";
 import type { RecommendationItem } from "@/types/game";
-import { buildGameEmbeddingText, embedTexts } from "./gemini";
+import {
+  buildGameEmbeddingText,
+  embedTexts,
+  generateJsonWithFlash,
+} from "./gemini";
 import {
   fetchJapaneseTagMap,
   fetchSteamBrowseItems,
@@ -220,6 +224,177 @@ export async function ensureGameEmbeddings(): Promise<number> {
   return embeddedCount;
 }
 
+function computeWeightedCentroid(points: WeightedPoint[]): number[] | null {
+  if (points.length === 0) return null;
+  const dim = points[0].vector.length;
+  const sum = new Array<number>(dim).fill(0);
+  for (const pt of points) {
+    for (let d = 0; d < dim; d++) {
+      sum[d] += pt.vector[d] * pt.weight;
+    }
+  }
+  return l2Normalize(sum);
+}
+
+/**
+ * 「プレイ済み」ゲームのユーザーメモを Gemini 無料枠で一括解析し sentiment_score (-1.0〜+1.0) を保存する
+ */
+export async function analyzePlayedMemoSentiments(): Promise<number> {
+  const db = getDb();
+  const pending = await db
+    .select({
+      id: games.id,
+      title: games.title,
+      memo: games.memo,
+      isFavorite: games.isFavorite,
+    })
+    .from(games)
+    .where(
+      and(
+        eq(games.status, "played"),
+        ne(games.memo, ""),
+        isNull(games.sentimentScore)
+      )
+    );
+
+  const targets = pending.filter((g) => g.memo.trim().length > 0);
+  if (targets.length === 0) return 0;
+
+  try {
+    const prompt = `あなたは4人組ゲームグループ「KNSM」のゲーム感想アナリストです。
+以下の「プレイ済み」ゲームのユーザーメモから、そのゲームに対する評価感情スコアを -1.0 〜 +1.0 の数値で判定してください。
+
+判定基準:
+- 「神ゲー」「激アツ」「良ゲー」「おもろかった」「爆笑した」「好きだった」など高評価: +0.5 〜 +1.0
+- 「まぁまぁ」「普通」「悪くない」: +0.1 〜 +0.4
+- 単なる身内ネタ、出来事メモ、事実メモ（例: 「寝落ち事件」「麻雀事件」「オフでやった」「緑色のステージ」）で好悪が不明なもの: 0.0
+- 「刺さらなかった」「あまりやらなかった」「3時間しかしてない」などやや不評: -0.3 〜 -0.6
+- 「クソゲー」「これはダメです」「圧倒的クソゲー」など明確な低評価: -0.8 〜 -1.0
+
+対象ゲーム一覧 (JSON):
+${JSON.stringify(
+  targets.map((t) => ({
+    id: t.id,
+    title: t.title,
+    isFavorite: t.isFavorite,
+    memo: t.memo,
+  }))
+)}
+
+以下のJSON形式のみで返答してください:
+{"results":[{"id":数値,"score":数値}]}`;
+
+    const res = await generateJsonWithFlash<{
+      results?: Array<{ id?: number; score?: number }>;
+    }>(prompt);
+
+    const scoreMap = new Map<number, number>();
+    for (const item of res.results ?? []) {
+      if (
+        typeof item.id === "number" &&
+        typeof item.score === "number" &&
+        Number.isFinite(item.score)
+      ) {
+        scoreMap.set(item.id, Math.max(-1, Math.min(1, item.score)));
+      }
+    }
+
+    let updated = 0;
+    for (const target of targets) {
+      const score = scoreMap.get(target.id);
+      if (score !== undefined) {
+        await db
+          .update(games)
+          .set({ sentimentScore: score })
+          .where(eq(games.id, target.id));
+        updated++;
+      }
+    }
+    return updated;
+  } catch (err) {
+    console.warn(
+      "[analyzePlayedMemoSentiments] Skipped due to Gemini error:",
+      err instanceof Error ? err.message : err
+    );
+    return 0;
+  }
+}
+
+/**
+ * 上位30件のみ Gemini で KNSM 向けの短い1行おすすめ理由（30〜40文字程度）にブラッシュアップする
+ */
+async function polishTopReasonsWithGemini(input: {
+  items: Array<{
+    steamAppId: number;
+    title: string;
+    genres: string[];
+    tags: string[];
+    shortDescription: string;
+    matchedSourceTitle: string | null;
+    fallbackReason: string;
+  }>;
+  likedGames: Array<{ title: string; memo: string }>;
+  dislikedGames: Array<{ title: string; memo: string }>;
+}): Promise<Map<number, string>> {
+  const resultMap = new Map<number, string>();
+  const targets = input.items.slice(0, 30);
+  if (targets.length === 0) return resultMap;
+
+  try {
+    const prompt = `あなたは4人組Co-opゲームグループ「KNSM」専属のゲームソムリエです。
+KNSMの過去の傾向を踏まえ、おすすめゲーム上位${targets.length}件それぞれについて、カードに表示する「短い1行のおすすめ理由」を日本語で作成してください。
+
+制約:
+- 各理由は**必ず22〜40文字以内**の自然な1文にする（体言止めや簡潔な表現を推奨）
+- 「『〇〇』に近い〜」「『〇〇』好きにおすすめの〜」のように、KNSMの登録作や好みと繋げると分かりやすい
+- 絵文字は使わない
+
+KNSMが高評価しているプレイ済みゲームの例:
+${JSON.stringify(input.likedGames.slice(0, 12))}
+
+KNSMに刺さらなかった（避けたい傾向の）ゲームの例:
+${JSON.stringify(input.dislikedGames.slice(0, 8))}
+
+おすすめ対象ゲーム一覧:
+${JSON.stringify(
+  targets.map((t) => ({
+    steamAppId: t.steamAppId,
+    title: t.title,
+    matchedSourceTitle: t.matchedSourceTitle,
+    genres: t.genres.slice(0, 3),
+    tags: t.tags.slice(0, 5),
+    shortDescription: t.shortDescription.slice(0, 120),
+  }))
+)}
+
+以下のJSON形式のみで返答してください:
+{"reasons":[{"steamAppId":数値,"reason":"30〜40文字のおすすめ理由"}]}`;
+
+    const res = await generateJsonWithFlash<{
+      reasons?: Array<{ steamAppId?: number; reason?: string }>;
+    }>(prompt);
+
+    for (const r of res.reasons ?? []) {
+      if (typeof r.steamAppId === "number" && typeof r.reason === "string") {
+        const clean = r.reason.replace(/\s+/g, " ").trim();
+        if (clean.length >= 8) {
+          resultMap.set(
+            r.steamAppId,
+            clean.length > 44 ? `${clean.slice(0, 43)}…` : clean
+          );
+        }
+      }
+    }
+  } catch (err) {
+    console.warn(
+      "[polishTopReasonsWithGemini] Fallback to rule-based reasons:",
+      err instanceof Error ? err.message : err
+    );
+  }
+
+  return resultMap;
+}
+
 function truncateTitle(title: string, maxLen = 18): string {
   const clean = title.trim();
   if (clean.length <= maxLen) return clean;
@@ -279,10 +454,11 @@ interface CandidateRowWithVec {
 }
 
 /**
- * クラスタリング＋pgvector コサイン類似度でおすすめ上位60件を再計算しキャッシュ保存する
+ * クラスタリング＋pgvector コサイン類似度（＋Rocchio地雷回避＆Gemini理由ブラッシュアップ）でおすすめ上位60件を再計算しキャッシュ保存する
  */
 export async function refreshRecommendations(): Promise<RecommendationItem[]> {
   await ensureGameEmbeddings();
+  await analyzePlayedMemoSentiments();
 
   const db = getDb();
   const allGames = await db
@@ -291,6 +467,7 @@ export async function refreshRecommendations(): Promise<RecommendationItem[]> {
       steamAppId: games.steamAppId,
       title: games.title,
       status: games.status,
+      memo: games.memo,
       isFavorite: games.isFavorite,
       genres: games.genres,
       categories: games.categories,
@@ -300,17 +477,48 @@ export async function refreshRecommendations(): Promise<RecommendationItem[]> {
     .from(games);
 
   const positivePoints: WeightedPoint[] = [];
+  const negativePoints: WeightedPoint[] = [];
+  const likedGamesForPrompt: Array<{ title: string; memo: string }> = [];
+  const dislikedGamesForPrompt: Array<{ title: string; memo: string }> = [];
 
   for (const g of allGames) {
     const vec = parsePgVector(g.embedding);
     if (!vec || vec.length === 0) continue;
     const normVec = l2Normalize(vec);
 
+    if (
+      g.status === "played" &&
+      g.sentimentScore !== null &&
+      g.sentimentScore < -0.2
+    ) {
+      negativePoints.push({
+        steamAppId: g.steamAppId,
+        title: g.title,
+        genres: g.genres ?? [],
+        categories: g.categories ?? [],
+        weight: Math.abs(g.sentimentScore),
+        vector: normVec,
+      });
+      dislikedGamesForPrompt.push({ title: g.title, memo: g.memo });
+      continue;
+    }
+
     let weight = 1.0;
     if (g.status === "wishlist") {
       weight = g.isFavorite ? 1.8 : 1.0;
     } else {
-      weight = g.isFavorite ? 2.0 : 1.0;
+      const baseWeight = g.isFavorite ? 2.0 : 1.0;
+      if (g.sentimentScore !== null && g.sentimentScore > 0) {
+        weight = baseWeight * (1 + 0.35 * g.sentimentScore);
+      } else if (g.sentimentScore !== null && g.sentimentScore < 0) {
+        weight = baseWeight * Math.max(0.5, 1 + 0.5 * g.sentimentScore);
+      } else {
+        weight = baseWeight;
+      }
+
+      if (g.isFavorite || (g.sentimentScore !== null && g.sentimentScore >= 0.4)) {
+        likedGamesForPrompt.push({ title: g.title, memo: g.memo });
+      }
     }
 
     positivePoints.push({
@@ -329,6 +537,7 @@ export async function refreshRecommendations(): Promise<RecommendationItem[]> {
   }
 
   const centroids = computeWeightedKMeansCentroids(positivePoints);
+  const negCentroid = computeWeightedCentroid(negativePoints);
 
   // 各クラスタ重心に近い未登録・未非表示の候補ゲームを pgvector で取得
   const candidateMap = new Map<number, CandidateRowWithVec>();
@@ -404,7 +613,10 @@ export async function refreshRecommendations(): Promise<RecommendationItem[]> {
     const reviewPct = row.reviewScorePercent ?? 80;
     const reviewBonus = Math.max(0, (reviewPct - 70) / 30) * 0.04;
 
-    const rawScore = maxClusterSim + reviewBonus;
+    // Rocchio 地雷回避減点: 地雷重心に近いほど減点
+    const negSim = negCentroid ? Math.max(0, dotProduct(normVec, negCentroid)) : 0;
+    const rawScore = maxClusterSim - 0.35 * negSim + reviewBonus;
+
     scoredCandidates.push({
       row,
       rawScore,
@@ -426,31 +638,51 @@ export async function refreshRecommendations(): Promise<RecommendationItem[]> {
   const span = Math.max(0.001, maxRaw - minRaw);
   const now = new Date();
 
-  const cacheRows = topCandidates.map((item, idx) => {
-    // 62%〜98% の直感的なおすすめ度に正規化
+  const baseItems = topCandidates.map((item) => {
     const normalized = (item.rawScore - minRaw) / span;
     const matchScore = Math.max(
       60,
-      Math.min(98, Math.round(62 + normalized * 35 - (idx > 0 ? 0 : 0)))
+      Math.min(98, Math.round(62 + normalized * 35))
     );
-
     const genres = Array.isArray(item.row.genres) ? item.row.genres : [];
     const tags = Array.isArray(item.row.tags) ? item.row.tags : [];
-    const reason = buildRuleBasedReason({
+    const fallbackReason = buildRuleBasedReason({
       sourceTitle: item.matchedSourceTitle,
       sourceGenres: item.matchedSourceGenres,
       candidateGenres: genres,
       candidateTags: tags,
     });
-
     return {
-      steamAppId: item.row.steamAppId,
+      item,
       matchScore,
-      reason,
-      matchedSourceTitle: item.matchedSourceTitle,
-      updatedAt: now,
+      genres,
+      tags,
+      fallbackReason,
     };
   });
+
+  // Phase 2: 上位30件の理由を Gemini で KNSM 向けに自然化
+  const polishedMap = await polishTopReasonsWithGemini({
+    items: baseItems.map((b) => ({
+      steamAppId: b.item.row.steamAppId,
+      title: b.item.row.title,
+      genres: b.genres,
+      tags: b.tags,
+      shortDescription: b.item.row.shortDescription ?? "",
+      matchedSourceTitle: b.item.matchedSourceTitle,
+      fallbackReason: b.fallbackReason,
+    })),
+    likedGames: likedGamesForPrompt,
+    dislikedGames: dislikedGamesForPrompt,
+  });
+
+  const cacheRows = baseItems.map((b) => ({
+    steamAppId: b.item.row.steamAppId,
+    matchScore: b.matchScore,
+    reason: polishedMap.get(b.item.row.steamAppId) ?? b.fallbackReason,
+    matchedSourceTitle: b.item.matchedSourceTitle,
+    updatedAt: now,
+  }));
 
   await db.delete(recommendationCache);
   await db.insert(recommendationCache).values(cacheRows);

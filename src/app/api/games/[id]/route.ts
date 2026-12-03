@@ -32,12 +32,23 @@ export async function PATCH(
 
   try {
     const body = (await request.json()) as PatchGameBody;
+    const db = getDb();
+
     const updates: Partial<typeof games.$inferInsert> = {
       updatedAt: new Date(),
     };
 
     if (typeof body.memo === "string") {
-      updates.memo = body.memo.trim();
+      const nextMemo = body.memo.trim();
+      const [current] = await db
+        .select({ memo: games.memo })
+        .from(games)
+        .where(eq(games.id, id))
+        .limit(1);
+      updates.memo = nextMemo;
+      if (current && current.memo !== nextMemo) {
+        updates.sentimentScore = null;
+      }
     }
     if (typeof body.playerCount === "string") {
       updates.playerCount = body.playerCount.trim();
@@ -64,7 +75,6 @@ export async function PATCH(
       updates.status = body.status;
     }
 
-    const db = getDb();
     const [updated] = await db
       .update(games)
       .set(updates)
