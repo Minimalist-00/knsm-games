@@ -8,6 +8,7 @@ const TRACK_TITLE = "Emerald Lakeside (Calm)";
 const KEY_ENABLED = "knsm_bgm_enabled";
 const KEY_VOLUME = "knsm_bgm_volume";
 const DEFAULT_VOLUME = 15;
+const DUCKED_VOLUME = 5;
 
 interface YTPlayer {
   playVideo: () => void;
@@ -158,23 +159,25 @@ export function BgmPlayer({ suspended }: BgmPlayerProps) {
     const p = playerRef.current;
     if (!ready || !p) return;
     try {
-      if (enabled && activated && !suspended) p.playVideo();
+      if (enabled && activated) p.playVideo();
       else p.pauseVideo();
     } catch {
       /* 自動再生ブロック等は無視 */
     }
-  }, [enabled, activated, suspended, ready]);
+  }, [enabled, activated, ready]);
 
   // 音量反映
   useEffect(() => {
-    const eff = isMobile ? DEFAULT_VOLUME : volume;
+    const base = isMobile ? DEFAULT_VOLUME : volume;
+    // 詳細モーダル表示中は 5% に下げ、閉じたら元の音量へ戻す
+    const eff = suspended ? Math.min(DUCKED_VOLUME, base) : base;
     volumeRef.current = eff;
     try {
       playerRef.current?.setVolume(eff);
     } catch {
       /* ignore */
     }
-  }, [volume, ready, isMobile]);
+  }, [volume, ready, isMobile, suspended]);
 
   // ポップオーバー外クリックで閉じる
   useEffect(() => {
@@ -196,11 +199,11 @@ export function BgmPlayer({ suspended }: BgmPlayerProps) {
       /* ignore */
     }
     try {
-      if (next && !suspended) playerRef.current?.playVideo();
+      if (next) playerRef.current?.playVideo();
     } catch {
       /* ignore */
     }
-  }, [enabled, suspended]);
+  }, [enabled]);
 
   const onVolume = (v: number) => {
     setVolume(v);
@@ -211,7 +214,7 @@ export function BgmPlayer({ suspended }: BgmPlayerProps) {
     }
   };
 
-  const active = enabled && playing && !suspended;
+  const active = enabled && playing;
 
   return (
     <div ref={containerRef} className="relative">
