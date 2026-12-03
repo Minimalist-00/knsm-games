@@ -36,8 +36,8 @@ const PLAYER_FILTER_CHOICES: Array<{ value: 2 | 3 | 4; label: string }> = [
 
 const VOTE_FILTER_CHOICES: Array<{ value: VoteFilterOption; label: string }> = [
   { value: "all", label: "すべて" },
-  { value: "mine", label: "自分の♡" },
-  { value: "popular", label: "2人以上♡" },
+  { value: "mine", label: "自分" },
+  { value: "popular", label: "2人以上" },
 ];
 
 interface FilterBarProps {
@@ -299,7 +299,7 @@ export function FilterBar({
                   }`}
                 />
                 <span className="hidden sm:inline">
-                  {voteFilter === "popular" ? "2人以上が♡" : "自分がやりたい"}
+                  {voteFilter === "popular" ? "2人以上" : "自分がやりたい"}
                 </span>
                 {voteFilter !== "all" && (
                   <span className="text-[11px] font-bold sm:hidden">
