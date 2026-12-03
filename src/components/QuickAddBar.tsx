@@ -8,6 +8,8 @@ import {
   X,
   Link as LinkIcon,
   MessageSquareText,
+  Gift,
+  ExternalLink,
 } from "lucide-react";
 import {
   formatJpy,
@@ -18,7 +20,12 @@ import {
   type SteamSearchCandidate,
 } from "@/types/game";
 import { MemberAvatar } from "./MemberAvatar";
-import { ALL_MEMBER_IDS, getMemberColor } from "@/lib/members";
+import {
+  ALL_MEMBER_IDS,
+  MEMBERS,
+  STEAM_MEMBER_URLS,
+  getMemberColor,
+} from "@/lib/members";
 
 interface QuickAddBarProps {
   activeTab: ActiveTab;
@@ -67,8 +74,10 @@ export function QuickAddBar({
   const [isSearching, setIsSearching] = useState(false);
   const [showDropdown, setShowDropdown] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [wishlistMenuOpen, setWishlistMenuOpen] = useState(false);
 
   const containerRef = useRef<HTMLDivElement>(null);
+  const wishlistMenuRef = useRef<HTMLDivElement>(null);
   const searchAbortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
@@ -89,6 +98,29 @@ export function QuickAddBar({
     document.addEventListener("mousedown", handleClickOutside);
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
+
+  useEffect(() => {
+    if (!wishlistMenuOpen) return;
+    function handleClickOutside(event: MouseEvent) {
+      if (
+        wishlistMenuRef.current &&
+        !wishlistMenuRef.current.contains(event.target as Node)
+      ) {
+        setWishlistMenuOpen(false);
+      }
+    }
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setWishlistMenuOpen(false);
+      }
+    }
+    document.addEventListener("mousedown", handleClickOutside);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [wishlistMenuOpen]);
 
   const detectedAppId = extractAppIdClient(query);
 
@@ -249,6 +281,17 @@ export function QuickAddBar({
     ? currentMember.color || getMemberColor(currentMember.id)
     : undefined;
 
+  const wishlistLinks = MEMBERS.map((cfg) => {
+    const profile = members.find((m) => m.id === cfg.id);
+    return {
+      id: cfg.id,
+      name: profile?.name ?? cfg.name,
+      color: profile?.color ?? cfg.color,
+      avatarUrl: profile?.avatarUrl ?? null,
+      wishlistUrl: profile?.wishlistUrl ?? STEAM_MEMBER_URLS.wishlistPage(cfg),
+    };
+  });
+
   return (
     <>
       {/* 固定トップヘッダー（不透明背景） */}
@@ -265,50 +308,116 @@ export function QuickAddBar({
             </span>
           </div>
 
-          {/* 右上: 現在のメンバー切り替えボタン */}
-          <button
-            type="button"
-            onClick={onOpenMemberSelect}
-            aria-label={
-              currentMember
-                ? `現在: ${currentMember.name}（クリックしてメンバーを切り替え）`
-                : "メンバーを選択"
-            }
-            title={
-              currentMember
-                ? `${currentMember.name} として表示中（クリックで切り替え）`
-                : "メンバーを選択"
-            }
-            className="inline-flex items-center gap-2 rounded-full border border-[#E2ECF7] bg-[#FAFDFE] py-1 pl-1.5 pr-2.5 text-xs font-semibold text-[#2B4865] transition hover:border-[#B8D4F4] hover:bg-[#F2F7FE] active:scale-95 sm:pr-3"
-          >
-            {currentMember ? (
-              <>
-                <span
-                  className="inline-flex h-6 w-6 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#E5EFFB] text-[10px] font-bold text-[#3B5B7C] sm:h-7 sm:w-7"
-                  style={{
-                    boxShadow: `0 0 0 2px ${currentMemberColor}`,
-                  }}
+          {/* 右上: Steamウィッシュリストメニュー ＋ 現在のメンバー切り替えボタン */}
+          <div className="flex items-center gap-2">
+            <div ref={wishlistMenuRef} className="relative">
+              <button
+                type="button"
+                onClick={() => setWishlistMenuOpen((prev) => !prev)}
+                aria-label="みんなのSteamウィッシュリストを開く"
+                aria-expanded={wishlistMenuOpen}
+                aria-haspopup="menu"
+                title="みんなのSteamウィッシュリスト"
+                className={`inline-flex h-8 items-center justify-center gap-1.5 rounded-full border px-2.5 text-xs font-semibold transition active:scale-95 sm:h-9 sm:px-3 ${
+                  wishlistMenuOpen
+                    ? "border-[#8EC5FC] bg-[#EAF3FE] text-[#2B5D95] shadow-2xs"
+                    : "border-[#E2ECF7] bg-[#FAFDFE] text-[#5B7896] hover:border-[#B8D4F4] hover:bg-[#F2F7FE] hover:text-[#2B4865]"
+                }`}
+              >
+                <Gift className="h-4 w-4 text-[#5D9FE9]" />
+                <span className="hidden sm:inline">ウィッシュリスト</span>
+              </button>
+
+              {wishlistMenuOpen && (
+                <div
+                  role="menu"
+                  className="absolute right-0 top-full z-40 mt-2 w-60 overflow-hidden rounded-2xl border border-[#DCE8F6] bg-white p-1.5 shadow-[0_14px_36px_-8px_rgba(60,105,160,0.28)]"
                 >
-                  {currentMember.avatarUrl ? (
-                    <img
-                      src={currentMember.avatarUrl}
-                      alt={currentMember.name}
-                      className="h-full w-full object-cover"
-                    />
-                  ) : (
-                    <span>{currentMember.name.slice(0, 1)}</span>
-                  )}
+                  <p className="px-2.5 pb-1 pt-1.5 text-[11px] font-bold text-[#7A92AD]">
+                    Steam ウィッシュリスト
+                  </p>
+                  <div className="space-y-0.5">
+                    {wishlistLinks.map((member) => (
+                      <a
+                        key={member.id}
+                        href={member.wishlistUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        role="menuitem"
+                        onClick={() => setWishlistMenuOpen(false)}
+                        className="flex items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-xs font-semibold text-[#2B4865] transition hover:bg-[#F2F7FE]"
+                      >
+                        <span className="flex min-w-0 items-center gap-2.5">
+                          <span
+                            className="inline-flex h-6 w-6 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#E5EFFB] text-[10px] font-bold text-[#3B5B7C]"
+                            style={{
+                              boxShadow: `0 0 0 2px ${member.color}`,
+                            }}
+                          >
+                            {member.avatarUrl ? (
+                              <img
+                                src={member.avatarUrl}
+                                alt={member.name}
+                                className="h-full w-full object-cover"
+                              />
+                            ) : (
+                              <span>{member.name.slice(0, 1)}</span>
+                            )}
+                          </span>
+                          <span className="truncate">{member.name}</span>
+                        </span>
+                        <ExternalLink className="h-3.5 w-3.5 shrink-0 text-[#8BA4BF]" />
+                      </a>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <button
+              type="button"
+              onClick={onOpenMemberSelect}
+              aria-label={
+                currentMember
+                  ? `現在: ${currentMember.name}（クリックしてメンバーを切り替え）`
+                  : "メンバーを選択"
+              }
+              title={
+                currentMember
+                  ? `${currentMember.name} として表示中（クリックで切り替え）`
+                  : "メンバーを選択"
+              }
+              className="inline-flex items-center gap-2 rounded-full border border-[#E2ECF7] bg-[#FAFDFE] py-1 pl-1.5 pr-2.5 text-xs font-semibold text-[#2B4865] transition hover:border-[#B8D4F4] hover:bg-[#F2F7FE] active:scale-95 sm:pr-3"
+            >
+              {currentMember ? (
+                <>
+                  <span
+                    className="inline-flex h-6 w-6 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#E5EFFB] text-[10px] font-bold text-[#3B5B7C] sm:h-7 sm:w-7"
+                    style={{
+                      boxShadow: `0 0 0 2px ${currentMemberColor}`,
+                    }}
+                  >
+                    {currentMember.avatarUrl ? (
+                      <img
+                        src={currentMember.avatarUrl}
+                        alt={currentMember.name}
+                        className="h-full w-full object-cover"
+                      />
+                    ) : (
+                      <span>{currentMember.name.slice(0, 1)}</span>
+                    )}
+                  </span>
+                  <span className="max-w-[5rem] truncate text-xs font-bold text-[#2B4865]">
+                    {currentMember.name}
+                  </span>
+                </>
+              ) : (
+                <span className="px-1.5 py-0.5 text-xs font-semibold text-[#5B7896]">
+                  メンバー選択
                 </span>
-                <span className="max-w-[5rem] truncate text-xs font-bold text-[#2B4865]">
-                  {currentMember.name}
-                </span>
-              </>
-            ) : (
-              <span className="px-1.5 py-0.5 text-xs font-semibold text-[#5B7896]">
-                メンバー選択
-              </span>
-            )}
-          </button>
+              )}
+            </button>
+          </div>
         </div>
       </header>
 

@@ -109,7 +109,9 @@ export const STEAM_MEMBER_URLS = {
   profileXml: (member: MemberConfig) =>
     `${STEAM_MEMBER_URLS.profile(member)}?xml=1`,
   wishlistPage: (member: MemberConfig) =>
-    `https://store.steampowered.com/wishlist/profiles/${member.steamId64}/`,
+    member.vanityId
+      ? `https://store.steampowered.com/wishlist/id/${member.vanityId}/`
+      : `https://store.steampowered.com/wishlist/profiles/${member.steamId64}/`,
   wishlistApi: (member: MemberConfig) =>
     `https://api.steampowered.com/IWishlistService/GetWishlist/v1/?steamid=${member.steamId64}`,
 } as const;
