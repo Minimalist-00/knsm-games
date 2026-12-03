@@ -1,11 +1,14 @@
 "use client";
 
-export function CardGridSkeleton({ count = 8 }: { count?: number }) {
+export function CardGridSkeleton({
+  count = 8,
+  gridClassName = "grid grid-cols-2 gap-2.5 sm:gap-4 md:grid-cols-3 lg:grid-cols-4",
+}: {
+  count?: number;
+  gridClassName?: string;
+}) {
   return (
-    <div
-      className="grid grid-cols-2 gap-2.5 sm:gap-4 md:grid-cols-3 lg:grid-cols-4"
-      aria-label="読み込み中"
-    >
+    <div className={gridClassName} aria-label="読み込み中">
       {Array.from({ length: count }).map((_, i) => (
         <div
           key={i}

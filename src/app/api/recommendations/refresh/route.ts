@@ -1,13 +1,27 @@
-import { NextResponse } from "next/server";
-import { refreshRecommendations } from "@/lib/recommendations";
+import { NextRequest, NextResponse } from "next/server";
+import {
+  getPaginatedRecommendations,
+  refreshRecommendations,
+  type DiscoverFilterParam,
+} from "@/lib/recommendations";
 
 export const maxDuration = 60;
 
-export async function POST() {
+export async function POST(request: NextRequest) {
   try {
-    const recommendations = await refreshRecommendations();
+    const filterRaw = request.nextUrl.searchParams.get("filter");
+    const filter: DiscoverFilterParam =
+      filterRaw === "recent" || filterRaw === "discount" ? filterRaw : "all";
+
+    await refreshRecommendations();
+    const page = await getPaginatedRecommendations({
+      offset: 0,
+      limit: 24,
+      filter,
+    });
+
     return NextResponse.json({
-      recommendations,
+      ...page,
       refreshedAt: new Date().toISOString(),
     });
   } catch (error) {

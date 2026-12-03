@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useMemo, useCallback } from "react";
+import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { RotateCcw, Sparkles } from "lucide-react";
 import type {
   ActiveTab,
@@ -27,6 +27,10 @@ import { EditGameModal, DeleteConfirmModal } from "./EditGameModal";
 import { FullPageSkeleton, CardGridSkeleton } from "./SkeletonLoader";
 import { ToastContainer } from "./ToastContainer";
 import { ALL_MEMBER_IDS } from "@/lib/members";
+
+const DISCOVER_PAGE_SIZE = 24;
+const DISCOVER_GRID_CLASS =
+  "grid grid-cols-1 gap-3.5 sm:grid-cols-2 sm:gap-4 md:grid-cols-3 lg:grid-cols-4";
 
 function getComingSoonRank(releaseDateText: string): number {
   const text = (releaseDateText || "").trim();
@@ -65,8 +69,12 @@ export function GamesApp() {
   const [recommendations, setRecommendations] = useState<RecommendationItem[]>(
     []
   );
+  const [discoverTotalCount, setDiscoverTotalCount] = useState(0);
+  const [discoverHasMore, setDiscoverHasMore] = useState(false);
+  const [discoverNextOffset, setDiscoverNextOffset] = useState(0);
   const [hasLoadedDiscover, setHasLoadedDiscover] = useState(false);
   const [isDiscoverLoading, setIsDiscoverLoading] = useState(false);
+  const [isDiscoverLoadingMore, setIsDiscoverLoadingMore] = useState(false);
   const [discoverFilter, setDiscoverFilter] =
     useState<DiscoverFilterOption>("all");
   const [isRefreshingDiscover, setIsRefreshingDiscover] = useState(false);
@@ -76,6 +84,7 @@ export function GamesApp() {
   const [previewWishlistGameId, setPreviewWishlistGameId] = useState<
     number | null
   >(null);
+  const loadMoreRef = useRef<HTMLDivElement | null>(null);
 
   const [editingGame, setEditingGame] = useState<GameItem | null>(null);
   const [deletingGame, setDeletingGame] = useState<GameItem | null>(null);
@@ -119,26 +128,103 @@ export function GamesApp() {
     }
   }, [notify]);
 
-  const fetchRecommendations = useCallback(async () => {
-    setIsDiscoverLoading(true);
-    try {
-      const res = await fetch("/api/recommendations", { cache: "no-store" });
-      if (!res.ok) throw new Error("Failed to fetch recommendations");
-      const data = (await res.json()) as {
-        recommendations?: RecommendationItem[];
-      };
-      setRecommendations(data.recommendations ?? []);
-      setHasLoadedDiscover(true);
-    } catch {
-      notify("error", "おすすめゲームの読み込みに失敗しました");
-    } finally {
-      setIsDiscoverLoading(false);
-    }
-  }, [notify]);
+  const fetchRecommendationsPage = useCallback(
+    async (options: {
+      offset: number;
+      filter: DiscoverFilterOption;
+      append: boolean;
+    }) => {
+      if (options.append) {
+        setIsDiscoverLoadingMore(true);
+      } else {
+        setIsDiscoverLoading(true);
+      }
+      try {
+        const params = new URLSearchParams({
+          offset: String(options.offset),
+          limit: String(DISCOVER_PAGE_SIZE),
+          filter: options.filter,
+        });
+        const res = await fetch(`/api/recommendations?${params.toString()}`, {
+          cache: "no-store",
+        });
+        if (!res.ok) throw new Error("Failed to fetch recommendations");
+        const data = (await res.json()) as {
+          recommendations?: RecommendationItem[];
+          totalCount?: number;
+          hasMore?: boolean;
+          nextOffset?: number;
+        };
+        const items = data.recommendations ?? [];
+
+        if (options.append) {
+          setRecommendations((prev) => {
+            const seen = new Set(prev.map((p) => p.steamAppId));
+            const uniqueNew = items.filter((item) => !seen.has(item.steamAppId));
+            return [...prev, ...uniqueNew];
+          });
+        } else {
+          setRecommendations(items);
+        }
+
+        setDiscoverTotalCount(data.totalCount ?? items.length);
+        setDiscoverHasMore(Boolean(data.hasMore));
+        setDiscoverNextOffset(data.nextOffset ?? options.offset + items.length);
+        setHasLoadedDiscover(true);
+      } catch {
+        notify("error", "おすすめゲームの読み込みに失敗しました");
+      } finally {
+        if (options.append) {
+          setIsDiscoverLoadingMore(false);
+        } else {
+          setIsDiscoverLoading(false);
+        }
+      }
+    },
+    [notify]
+  );
 
   useEffect(() => {
     void fetchInitialData();
   }, [fetchInitialData]);
+
+  useEffect(() => {
+    if (
+      activeTab !== "discover" ||
+      !discoverHasMore ||
+      isDiscoverLoading ||
+      isDiscoverLoadingMore
+    ) {
+      return;
+    }
+
+    const sentinel = loadMoreRef.current;
+    if (!sentinel) return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]?.isIntersecting) {
+          void fetchRecommendationsPage({
+            offset: discoverNextOffset,
+            filter: discoverFilter,
+            append: true,
+          });
+        }
+      },
+      { rootMargin: "120px" }
+    );
+
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [
+    activeTab,
+    discoverHasMore,
+    discoverNextOffset,
+    discoverFilter,
+    isDiscoverLoading,
+    isDiscoverLoadingMore,
+    fetchRecommendationsPage,
+  ]);
 
   const handleTabChange = (nextTab: ActiveTab) => {
     if (nextTab === activeTab) return;
@@ -148,7 +234,11 @@ export function GamesApp() {
       setShowComingSoon(false);
     }
     if (nextTab === "discover" && !hasLoadedDiscover && !isDiscoverLoading) {
-      void fetchRecommendations();
+      void fetchRecommendationsPage({
+        offset: 0,
+        filter: discoverFilter,
+        append: false,
+      });
     }
     // レイアウトシフトのない短いスケルトン切替演出
     setTimeout(() => {
@@ -156,11 +246,26 @@ export function GamesApp() {
     }, 180);
   };
 
+  const handleChangeDiscoverFilter = (nextFilter: DiscoverFilterOption) => {
+    if (nextFilter === discoverFilter) return;
+    setDiscoverFilter(nextFilter);
+    void fetchRecommendationsPage({
+      offset: 0,
+      filter: nextFilter,
+      append: false,
+    });
+  };
+
   const handleGameAdded = (newGame: GameItem) => {
     setGames((prev) => [newGame, ...prev]);
-    setRecommendations((prev) =>
-      prev.filter((r) => r.steamAppId !== newGame.steamAppId)
-    );
+    setRecommendations((prev) => {
+      const exists = prev.some((r) => r.steamAppId === newGame.steamAppId);
+      if (exists) {
+        setDiscoverTotalCount((c) => Math.max(0, c - 1));
+        setDiscoverNextOffset((o) => Math.max(0, o - 1));
+      }
+      return prev.filter((r) => r.steamAppId !== newGame.steamAppId);
+    });
     if (newGame.status !== activeTab) {
       setActiveTab(newGame.status);
     }
@@ -181,6 +286,8 @@ export function GamesApp() {
         setRecommendations((prev) =>
           prev.filter((r) => r.steamAppId !== item.steamAppId)
         );
+        setDiscoverTotalCount((c) => Math.max(0, c - 1));
+        setDiscoverNextOffset((o) => Math.max(0, o - 1));
         notify("info", `「${item.title}」はすでにリストに登録されています`);
         return;
       }
@@ -195,6 +302,8 @@ export function GamesApp() {
       setRecommendations((prev) =>
         prev.filter((r) => r.steamAppId !== item.steamAppId)
       );
+      setDiscoverTotalCount((c) => Math.max(0, c - 1));
+      setDiscoverNextOffset((o) => Math.max(0, o - 1));
       notify("success", `「${item.title}」をやりたいに追加しました`);
     } catch (err) {
       notify(
@@ -207,9 +316,13 @@ export function GamesApp() {
 
   const handleDismissDiscover = async (item: RecommendationItem) => {
     const prevList = recommendations;
+    const prevTotal = discoverTotalCount;
+    const prevOffset = discoverNextOffset;
     setRecommendations((prev) =>
       prev.filter((r) => r.steamAppId !== item.steamAppId)
     );
+    setDiscoverTotalCount((c) => Math.max(0, c - 1));
+    setDiscoverNextOffset((o) => Math.max(0, o - 1));
 
     try {
       const res = await fetch("/api/recommendations/dismiss", {
@@ -221,6 +334,8 @@ export function GamesApp() {
       notify("info", `「${item.title}」を非表示にしました`);
     } catch {
       setRecommendations(prevList);
+      setDiscoverTotalCount(prevTotal);
+      setDiscoverNextOffset(prevOffset);
       notify("error", "非表示の保存に失敗しました");
     }
   };
@@ -229,14 +344,24 @@ export function GamesApp() {
     if (isRefreshingDiscover) return;
     setIsRefreshingDiscover(true);
     try {
-      const res = await fetch("/api/recommendations/refresh", {
-        method: "POST",
-      });
+      const res = await fetch(
+        `/api/recommendations/refresh?filter=${discoverFilter}`,
+        {
+          method: "POST",
+        }
+      );
       if (!res.ok) throw new Error("Refresh failed");
       const data = (await res.json()) as {
         recommendations?: RecommendationItem[];
+        totalCount?: number;
+        hasMore?: boolean;
+        nextOffset?: number;
       };
-      setRecommendations(data.recommendations ?? []);
+      const items = data.recommendations ?? [];
+      setRecommendations(items);
+      setDiscoverTotalCount(data.totalCount ?? items.length);
+      setDiscoverHasMore(Boolean(data.hasMore));
+      setDiscoverNextOffset(data.nextOffset ?? items.length);
       setHasLoadedDiscover(true);
       notify("success", "KNSMの好みに合わせておすすめを再計算しました");
     } catch {
@@ -250,14 +375,24 @@ export function GamesApp() {
     if (isResettingDismissed) return;
     setIsResettingDismissed(true);
     try {
-      const res = await fetch("/api/recommendations/dismiss", {
-        method: "DELETE",
-      });
+      const res = await fetch(
+        `/api/recommendations/dismiss?filter=${discoverFilter}`,
+        {
+          method: "DELETE",
+        }
+      );
       if (!res.ok) throw new Error("Reset failed");
       const data = (await res.json()) as {
         recommendations?: RecommendationItem[];
+        totalCount?: number;
+        hasMore?: boolean;
+        nextOffset?: number;
       };
-      setRecommendations(data.recommendations ?? []);
+      const items = data.recommendations ?? [];
+      setRecommendations(items);
+      setDiscoverTotalCount(data.totalCount ?? items.length);
+      setDiscoverHasMore(Boolean(data.hasMore));
+      setDiscoverNextOffset(data.nextOffset ?? items.length);
       setHasLoadedDiscover(true);
       notify("success", "非表示にしたゲームをリセットしました");
     } catch {
@@ -473,22 +608,6 @@ export function GamesApp() {
     sortBy,
   ]);
 
-  const filteredRecommendations = useMemo(() => {
-    const oneYearAgoSec = Math.floor(Date.now() / 1000) - 365 * 24 * 60 * 60;
-    return recommendations.filter((item) => {
-      if (discoverFilter === "recent") {
-        return (
-          item.releaseTimestamp !== null &&
-          item.releaseTimestamp >= oneYearAgoSec
-        );
-      }
-      if (discoverFilter === "discount") {
-        return !item.isFree && item.discountPercent > 0;
-      }
-      return true;
-    });
-  }, [recommendations, discoverFilter]);
-
   const isMemberFiltering = activeFilterMemberIds.length > 0;
 
   const hasActiveFilters =
@@ -519,7 +638,7 @@ export function GamesApp() {
               onTabChange={handleTabChange}
               wishlistCount={wishlistCount}
               playedCount={playedCount}
-              discoverCount={hasLoadedDiscover ? recommendations.length : null}
+              discoverCount={hasLoadedDiscover ? discoverTotalCount : null}
               onlyFavorite={onlyFavorite}
               onToggleFavorite={() => setOnlyFavorite((v) => !v)}
               onlyDiscount={onlyDiscount}
@@ -537,7 +656,7 @@ export function GamesApp() {
               onToggleComingSoon={() => setShowComingSoon((v) => !v)}
               comingSoonCount={comingSoonCount}
               discoverFilter={discoverFilter}
-              onChangeDiscoverFilter={setDiscoverFilter}
+              onChangeDiscoverFilter={handleChangeDiscoverFilter}
               onRefreshDiscover={handleRefreshDiscover}
               isRefreshingDiscover={isRefreshingDiscover}
               onResetDismissed={handleResetDismissed}
@@ -546,8 +665,8 @@ export function GamesApp() {
 
             {activeTab === "discover" ? (
               isTabSwitching || isDiscoverLoading ? (
-                <CardGridSkeleton count={8} />
-              ) : filteredRecommendations.length === 0 ? (
+                <CardGridSkeleton count={8} gridClassName={DISCOVER_GRID_CLASS} />
+              ) : recommendations.length === 0 ? (
                 <div className="flex flex-col items-center justify-center rounded-3xl border border-dashed border-[#D3E2F4] bg-white/85 px-6 py-16 text-center shadow-[0_6px_24px_-6px_rgba(120,165,215,0.12)]">
                   <Sparkles className="mb-2 h-6 w-6 text-[#6FAEF6]" />
                   <p className="text-sm font-medium text-[#5B7896]">
@@ -558,7 +677,7 @@ export function GamesApp() {
                   {discoverFilter !== "all" && (
                     <button
                       type="button"
-                      onClick={() => setDiscoverFilter("all")}
+                      onClick={() => handleChangeDiscoverFilter("all")}
                       className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-[#DCE8F6] bg-white px-4 py-2 text-xs font-semibold text-[#3B5B7C] shadow-2xs hover:bg-[#F3F8FE]"
                     >
                       <RotateCcw className="h-3.5 w-3.5" />
@@ -567,16 +686,39 @@ export function GamesApp() {
                   )}
                 </div>
               ) : (
-                <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 sm:gap-4 md:grid-cols-3 lg:grid-cols-4">
-                  {filteredRecommendations.map((item) => (
-                    <DiscoverCard
-                      key={item.steamAppId}
-                      item={item}
-                      onSelect={setSelectedDiscoverItem}
-                      onAddToWishlist={handleAddDiscoverToWishlist}
-                      onDismiss={handleDismissDiscover}
+                <div className="space-y-5">
+                  <div className={DISCOVER_GRID_CLASS}>
+                    {recommendations.map((item) => (
+                      <DiscoverCard
+                        key={item.steamAppId}
+                        item={item}
+                        onSelect={setSelectedDiscoverItem}
+                        onAddToWishlist={handleAddDiscoverToWishlist}
+                        onDismiss={handleDismissDiscover}
+                      />
+                    ))}
+                  </div>
+
+                  {isDiscoverLoadingMore && (
+                    <CardGridSkeleton
+                      count={4}
+                      gridClassName={DISCOVER_GRID_CLASS}
                     />
-                  ))}
+                  )}
+
+                  {discoverHasMore ? (
+                    <div
+                      ref={loadMoreRef}
+                      className="flex h-10 items-center justify-center text-xs text-[#8BA4BF]"
+                      aria-hidden="true"
+                    >
+                      {isDiscoverLoadingMore ? "さらに読み込み中..." : ""}
+                    </div>
+                  ) : (
+                    <p className="py-3 text-center text-xs font-medium text-[#8BA4BF]">
+                      全 {discoverTotalCount} 件を表示しました
+                    </p>
+                  )}
                 </div>
               )
             ) : isTabSwitching ? (

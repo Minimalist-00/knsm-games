@@ -17,7 +17,16 @@ import {
   fetchSteamBrowseItems,
 } from "./candidates-sync";
 
-const MAX_CACHE_ITEMS = 60;
+const MAX_CACHE_ITEMS = 500;
+
+export type DiscoverFilterParam = "all" | "recent" | "discount";
+
+export interface PaginatedRecommendationsResult {
+  recommendations: RecommendationItem[];
+  totalCount: number;
+  hasMore: boolean;
+  nextOffset: number;
+}
 
 function l2Normalize(vec: number[]): number[] {
   let norm = 0;
@@ -567,7 +576,7 @@ export async function refreshRecommendations(): Promise<RecommendationItem[]> {
         AND c.steam_app_id NOT IN (SELECT steam_app_id FROM games)
         AND c.steam_app_id NOT IN (SELECT steam_app_id FROM dismissed_recommendations)
       ORDER BY c.embedding <=> ${vecStr}::vector
-      LIMIT 65
+      LIMIT 250
     `);
 
     const rows = rowsResult.rows as unknown as CandidateRowWithVec[];
@@ -641,8 +650,8 @@ export async function refreshRecommendations(): Promise<RecommendationItem[]> {
   const baseItems = topCandidates.map((item) => {
     const normalized = (item.rawScore - minRaw) / span;
     const matchScore = Math.max(
-      60,
-      Math.min(98, Math.round(62 + normalized * 35))
+      50,
+      Math.min(98, Math.round(50 + normalized * 48))
     );
     const genres = Array.isArray(item.row.genres) ? item.row.genres : [];
     const tags = Array.isArray(item.row.tags) ? item.row.tags : [];
@@ -685,7 +694,9 @@ export async function refreshRecommendations(): Promise<RecommendationItem[]> {
   }));
 
   await db.delete(recommendationCache);
-  await db.insert(recommendationCache).values(cacheRows);
+  for (let i = 0; i < cacheRows.length; i += 100) {
+    await db.insert(recommendationCache).values(cacheRows.slice(i, i + 100));
+  }
 
   return topCandidates.map((item, idx) => ({
     steamAppId: item.row.steamAppId,
@@ -711,12 +722,110 @@ export async function refreshRecommendations(): Promise<RecommendationItem[]> {
   }));
 }
 
+function mapRowToRecommendationItem(r: unknown): RecommendationItem {
+  const row = r as Record<string, unknown>;
+  const steamAppId = Number(row.steamAppId);
+  const updatedRaw = row.updatedAt;
+  const updatedAt =
+    updatedRaw instanceof Date
+      ? updatedRaw.toISOString()
+      : typeof updatedRaw === "string"
+      ? updatedRaw
+      : new Date().toISOString();
+
+  return {
+    steamAppId,
+    title: String(row.title ?? ""),
+    headerImage: String(row.headerImage ?? ""),
+    storeUrl: `https://store.steampowered.com/app/${steamAppId}/`,
+    shortDescription: String(row.shortDescription ?? ""),
+    genres: Array.isArray(row.genres) ? (row.genres as string[]) : [],
+    categories: Array.isArray(row.categories) ? (row.categories as string[]) : [],
+    tags: Array.isArray(row.tags) ? (row.tags as string[]) : [],
+    reviewScorePercent:
+      typeof row.reviewScorePercent === "number" ? row.reviewScorePercent : null,
+    reviewCount: typeof row.reviewCount === "number" ? row.reviewCount : null,
+    releaseTimestamp:
+      typeof row.releaseTimestamp === "number" ? row.releaseTimestamp : null,
+    releaseDateText: String(row.releaseDateText ?? ""),
+    isFree: Boolean(row.isFree),
+    priceInitial: typeof row.priceInitial === "number" ? row.priceInitial : null,
+    priceFinal: typeof row.priceFinal === "number" ? row.priceFinal : null,
+    discountPercent:
+      typeof row.discountPercent === "number" ? row.discountPercent : 0,
+    matchScore: Number(row.matchScore ?? 70),
+    reason: String(row.reason ?? ""),
+    matchedSourceTitle:
+      typeof row.matchedSourceTitle === "string" ? row.matchedSourceTitle : null,
+    updatedAt,
+  };
+}
+
 /**
- * キャッシュ済みのおすすめ一覧を取得（既登録・非表示は除外、空なら自動計算）
+ * キャッシュ済みのおすすめ一覧をページネーション＋SQLフィルターで取得する
  */
-export async function getCachedRecommendations(): Promise<RecommendationItem[]> {
+export async function getPaginatedRecommendations(options?: {
+  offset?: number;
+  limit?: number;
+  filter?: DiscoverFilterParam;
+}): Promise<PaginatedRecommendationsResult> {
+  const offset = Math.max(0, Math.floor(options?.offset ?? 0));
+  const limit = Math.max(1, Math.min(60, Math.floor(options?.limit ?? 24)));
+  const filter: DiscoverFilterParam = options?.filter ?? "all";
   const db = getDb();
-  const result = await db.execute(sql`
+
+  // キャッシュが完全に空のときだけ自動計算を実行
+  const [{ cacheCount }] = await db
+    .select({ cacheCount: sql<number>`count(*)::int` })
+    .from(recommendationCache);
+
+  if (cacheCount === 0) {
+    const [{ candidateCount }] = await db
+      .select({ candidateCount: sql<number>`count(*)::int` })
+      .from(candidateGames);
+    if (candidateCount > 0) {
+      await refreshRecommendations();
+    } else {
+      return {
+        recommendations: [],
+        totalCount: 0,
+        hasMore: false,
+        nextOffset: 0,
+      };
+    }
+  }
+
+  const oneYearAgoSec = Math.floor(Date.now() / 1000) - 365 * 24 * 60 * 60;
+  const filterCondition =
+    filter === "recent"
+      ? sql`AND c.release_timestamp IS NOT NULL AND c.release_timestamp >= ${oneYearAgoSec}`
+      : filter === "discount"
+      ? sql`AND c.is_free = false AND c.discount_percent > 0`
+      : sql``;
+
+  const countResult = await db.execute(sql`
+    SELECT count(*)::int AS "totalCount"
+    FROM recommendation_cache r
+    INNER JOIN candidate_games c ON c.steam_app_id = r.steam_app_id
+    WHERE r.steam_app_id NOT IN (SELECT steam_app_id FROM games)
+      AND r.steam_app_id NOT IN (SELECT steam_app_id FROM dismissed_recommendations)
+      ${filterCondition}
+  `);
+
+  const totalCount = Number(
+    (countResult.rows[0] as { totalCount?: number } | undefined)?.totalCount ?? 0
+  );
+
+  if (totalCount === 0 || offset >= totalCount) {
+    return {
+      recommendations: [],
+      totalCount,
+      hasMore: false,
+      nextOffset: offset,
+    };
+  }
+
+  const rowsResult = await db.execute(sql`
     SELECT
       r.steam_app_id AS "steamAppId",
       c.title,
@@ -741,56 +850,32 @@ export async function getCachedRecommendations(): Promise<RecommendationItem[]> 
     INNER JOIN candidate_games c ON c.steam_app_id = r.steam_app_id
     WHERE r.steam_app_id NOT IN (SELECT steam_app_id FROM games)
       AND r.steam_app_id NOT IN (SELECT steam_app_id FROM dismissed_recommendations)
-    ORDER BY r.match_score DESC, c.review_count DESC NULLS LAST
+      ${filterCondition}
+    ORDER BY r.match_score DESC, c.review_count DESC NULLS LAST, r.steam_app_id ASC
+    LIMIT ${limit}
+    OFFSET ${offset}
   `);
 
-  if (result.rows.length === 0) {
-    // キャッシュが空かつ candidate_games にデータがあれば自動生成
-    const [{ cnt }] = await db
-      .select({ cnt: sql<number>`count(*)::int` })
-      .from(candidateGames);
-    if (cnt > 0) {
-      return await refreshRecommendations();
-    }
-    return [];
-  }
+  const recommendations = rowsResult.rows.map(mapRowToRecommendationItem);
+  const nextOffset = offset + recommendations.length;
+  const hasMore = nextOffset < totalCount;
 
-  return result.rows.map((r) => {
-    const row = r as Record<string, unknown>;
-    const steamAppId = Number(row.steamAppId);
-    const updatedRaw = row.updatedAt;
-    const updatedAt =
-      updatedRaw instanceof Date
-        ? updatedRaw.toISOString()
-        : typeof updatedRaw === "string"
-        ? updatedRaw
-        : new Date().toISOString();
+  return {
+    recommendations,
+    totalCount,
+    hasMore,
+    nextOffset,
+  };
+}
 
-    return {
-      steamAppId,
-      title: String(row.title ?? ""),
-      headerImage: String(row.headerImage ?? ""),
-      storeUrl: `https://store.steampowered.com/app/${steamAppId}/`,
-      shortDescription: String(row.shortDescription ?? ""),
-      genres: Array.isArray(row.genres) ? (row.genres as string[]) : [],
-      categories: Array.isArray(row.categories) ? (row.categories as string[]) : [],
-      tags: Array.isArray(row.tags) ? (row.tags as string[]) : [],
-      reviewScorePercent:
-        typeof row.reviewScorePercent === "number" ? row.reviewScorePercent : null,
-      reviewCount: typeof row.reviewCount === "number" ? row.reviewCount : null,
-      releaseTimestamp:
-        typeof row.releaseTimestamp === "number" ? row.releaseTimestamp : null,
-      releaseDateText: String(row.releaseDateText ?? ""),
-      isFree: Boolean(row.isFree),
-      priceInitial: typeof row.priceInitial === "number" ? row.priceInitial : null,
-      priceFinal: typeof row.priceFinal === "number" ? row.priceFinal : null,
-      discountPercent:
-        typeof row.discountPercent === "number" ? row.discountPercent : 0,
-      matchScore: Number(row.matchScore ?? 70),
-      reason: String(row.reason ?? ""),
-      matchedSourceTitle:
-        typeof row.matchedSourceTitle === "string" ? row.matchedSourceTitle : null,
-      updatedAt,
-    };
+/**
+ * キャッシュ済みのおすすめ一覧を取得（互換用）
+ */
+export async function getCachedRecommendations(): Promise<RecommendationItem[]> {
+  const res = await getPaginatedRecommendations({
+    offset: 0,
+    limit: MAX_CACHE_ITEMS,
+    filter: "all",
   });
+  return res.recommendations;
 }

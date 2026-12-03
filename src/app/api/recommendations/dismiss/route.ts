@@ -2,7 +2,11 @@ import { NextRequest, NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { dismissedRecommendations, recommendationCache } from "@/db/schema";
-import { refreshRecommendations } from "@/lib/recommendations";
+import {
+  getPaginatedRecommendations,
+  refreshRecommendations,
+  type DiscoverFilterParam,
+} from "@/lib/recommendations";
 
 export const maxDuration = 60;
 
@@ -38,12 +42,21 @@ export async function POST(request: NextRequest) {
   }
 }
 
-export async function DELETE() {
+export async function DELETE(request: NextRequest) {
   try {
+    const filterRaw = request.nextUrl.searchParams.get("filter");
+    const filter: DiscoverFilterParam =
+      filterRaw === "recent" || filterRaw === "discount" ? filterRaw : "all";
+
     const db = getDb();
     await db.delete(dismissedRecommendations);
-    const recommendations = await refreshRecommendations();
-    return NextResponse.json({ ok: true, recommendations });
+    await refreshRecommendations();
+    const page = await getPaginatedRecommendations({
+      offset: 0,
+      limit: 24,
+      filter,
+    });
+    return NextResponse.json({ ok: true, ...page });
   } catch (error) {
     console.error("[DELETE /api/recommendations/dismiss]", error);
     return NextResponse.json(
