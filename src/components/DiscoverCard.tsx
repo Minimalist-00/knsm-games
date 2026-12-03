@@ -1,25 +1,14 @@
 "use client";
 
-import { useState } from "react";
-import { Sparkles, Plus, EyeOff, Loader2, ThumbsUp } from "lucide-react";
+import { Sparkles, ThumbsUp } from "lucide-react";
 import { formatJpy, type RecommendationItem } from "@/types/game";
 
 interface DiscoverCardProps {
   item: RecommendationItem;
   onSelect: (item: RecommendationItem) => void;
-  onAddToWishlist: (item: RecommendationItem) => Promise<void> | void;
-  onDismiss: (item: RecommendationItem) => Promise<void>;
 }
 
-export function DiscoverCard({
-  item,
-  onSelect,
-  onAddToWishlist,
-  onDismiss,
-}: DiscoverCardProps) {
-  const [isAdding, setIsAdding] = useState(false);
-  const [isDismissing, setIsDismissing] = useState(false);
-
+export function DiscoverCard({ item, onSelect }: DiscoverCardProps) {
   const hasDiscount =
     !item.isFree &&
     item.discountPercent > 0 &&
@@ -27,49 +16,23 @@ export function DiscoverCard({
     item.priceFinal !== null &&
     item.priceFinal < item.priceInitial;
 
-  const displayTags = (
-    item.tags.length > 0 ? item.tags : item.genres
-  )
+  const displayTags = (item.tags.length > 0 ? item.tags : item.genres)
     .filter(
       (t) =>
         !["オンライン協力プレイ", "マルチプレイヤー", "協力プレイ"].includes(t)
     )
     .slice(0, 3);
 
-  const handleAdd = async (e: React.MouseEvent) => {
-    e.stopPropagation();
-    if (isAdding || isDismissing) return;
-    setIsAdding(true);
-    try {
-      await onAddToWishlist(item);
-    } finally {
-      setIsAdding(false);
-    }
-  };
-
-  const handleDismiss = async (e: React.MouseEvent) => {
-    e.stopPropagation();
-    if (isAdding || isDismissing) return;
-    setIsDismissing(true);
-    try {
-      await onDismiss(item);
-    } finally {
-      setIsDismissing(false);
-    }
-  };
-
   return (
-    <article
+    <button
+      type="button"
       data-testid={`discover-card-${item.steamAppId}`}
-      className="group relative flex flex-col overflow-hidden rounded-2xl border border-[#E2ECF7] bg-white shadow-[0_6px_20px_-6px_rgba(120,165,215,0.16)] transition-all duration-200 hover:border-[#C5DDF7] hover:shadow-[0_12px_28px_-6px_rgba(105,160,220,0.24)] sm:rounded-3xl"
+      onClick={() => onSelect(item)}
+      aria-label={`${item.title} の詳細を見る`}
+      className="group relative flex h-full w-full cursor-pointer flex-col overflow-hidden rounded-2xl border border-[#E2ECF7] bg-white text-left shadow-[0_6px_20px_-6px_rgba(120,165,215,0.16)] transition-all duration-200 hover:-translate-y-1 hover:border-[#8EC5FC] hover:shadow-[0_14px_30px_-6px_rgba(91,159,239,0.28)] active:scale-[0.99] sm:rounded-3xl"
     >
-      {/* 上部: サムネイル (クリックで詳細モーダル) */}
-      <button
-        type="button"
-        onClick={() => onSelect(item)}
-        aria-label={`${item.title} の詳細を見る`}
-        className="relative block aspect-video w-full overflow-hidden bg-[#EAF1FA] text-left"
-      >
+      {/* 上部: サムネイル */}
+      <div className="relative block aspect-video w-full overflow-hidden bg-[#EAF1FA]">
         <img
           src={item.headerImage}
           alt={item.title}
@@ -98,16 +61,12 @@ export function DiscoverCard({
             好評 {item.reviewScorePercent}%
           </span>
         )}
-      </button>
+      </div>
 
       {/* 本文 */}
-      <div className="flex flex-1 flex-col gap-2 px-3 pb-3 pt-2.5 sm:px-3.5 sm:pb-3.5">
-        {/* タイトル ＋ 日本円価格 (クリックで詳細モーダル) */}
-        <button
-          type="button"
-          onClick={() => onSelect(item)}
-          className="space-y-1 text-left"
-        >
+      <div className="flex flex-1 flex-col gap-2 px-3 pb-3.5 pt-2.5 sm:px-3.5 sm:pb-4">
+        {/* タイトル ＋ 日本円価格 */}
+        <div className="space-y-1">
           <h2 className="line-clamp-2 text-sm font-bold leading-snug text-[#2B4865] transition-colors group-hover:text-[#4A89DC] sm:text-[15px]">
             {item.title}
           </h2>
@@ -136,7 +95,7 @@ export function DiscoverCard({
               </span>
             )}
           </div>
-        </button>
+        </div>
 
         {/* 短いおすすめ理由 (最大2行) */}
         <div className="rounded-xl bg-[#EFF5FE] px-2.5 py-1.5 text-[11px] leading-relaxed text-[#355A82] sm:text-xs">
@@ -145,7 +104,7 @@ export function DiscoverCard({
 
         {/* タグ 2〜3個 */}
         {displayTags.length > 0 && (
-          <div className="flex flex-wrap gap-1">
+          <div className="mt-auto flex flex-wrap gap-1 pt-0.5">
             {displayTags.map((tag) => (
               <span
                 key={tag}
@@ -156,39 +115,7 @@ export function DiscoverCard({
             ))}
           </div>
         )}
-
-        {/* 下部ミニボタン: ＋やりたい / 興味なし */}
-        <div className="mt-auto flex items-center gap-1.5 pt-1">
-          <button
-            type="button"
-            onClick={handleAdd}
-            disabled={isAdding || isDismissing}
-            className="inline-flex flex-1 items-center justify-center gap-1 rounded-xl bg-gradient-to-r from-[#8BC4FC] to-[#6FAEF6] px-3 py-1.5 text-xs font-bold text-white shadow-2xs transition hover:brightness-105 active:scale-[0.98] disabled:opacity-60"
-          >
-            {isAdding ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-            ) : (
-              <Plus className="h-3.5 w-3.5" />
-            )}
-            <span>やりたい</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={handleDismiss}
-            disabled={isAdding || isDismissing}
-            aria-label={`${item.title} を興味なしにする`}
-            className="inline-flex items-center justify-center gap-1 rounded-xl border border-[#DCE8F6] bg-white px-2.5 py-1.5 text-xs font-medium text-[#65809C] transition hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600 active:scale-[0.98] disabled:opacity-60"
-          >
-            {isDismissing ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-            ) : (
-              <EyeOff className="h-3.5 w-3.5" />
-            )}
-            <span>興味なし</span>
-          </button>
-        </div>
       </div>
-    </article>
+    </button>
   );
 }

@@ -58,6 +58,7 @@ export function BgmPlayer({ suspended }: BgmPlayerProps) {
   const [ready, setReady] = useState(false);
   const [activated, setActivated] = useState(false);
   const [open, setOpen] = useState(false);
+  const [isMobile, setIsMobile] = useState(false);
 
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mountRef = useRef<HTMLDivElement | null>(null);
@@ -79,6 +80,18 @@ export function BgmPlayer({ suspended }: BgmPlayerProps) {
     } catch {
       /* ignore */
     }
+  }, []);
+
+  // スマホ幅では音量15%固定・ポップオーバー無効
+  useEffect(() => {
+    const mq = window.matchMedia("(max-width: 639px)");
+    const apply = () => {
+      setIsMobile(mq.matches);
+      if (mq.matches) setOpen(false);
+    };
+    apply();
+    mq.addEventListener("change", apply);
+    return () => mq.removeEventListener("change", apply);
   }, []);
 
   // 前回ONなら最初のクリック/タップで再開
@@ -154,13 +167,14 @@ export function BgmPlayer({ suspended }: BgmPlayerProps) {
 
   // 音量反映
   useEffect(() => {
-    volumeRef.current = volume;
+    const eff = isMobile ? DEFAULT_VOLUME : volume;
+    volumeRef.current = eff;
     try {
-      playerRef.current?.setVolume(volume);
+      playerRef.current?.setVolume(eff);
     } catch {
       /* ignore */
     }
-  }, [volume, ready]);
+  }, [volume, ready, isMobile]);
 
   // ポップオーバー外クリックで閉じる
   useEffect(() => {
@@ -231,7 +245,7 @@ export function BgmPlayer({ suspended }: BgmPlayerProps) {
           onClick={() => setOpen((o) => !o)}
           aria-label="BGMの音量とプレイヤーを開く"
           aria-expanded={open}
-          className="inline-flex h-full items-center border-l border-[#E2ECF7] px-2 text-[#7A92AD] transition hover:bg-[#F2F7FE]"
+          className="hidden h-full items-center border-l border-[#E2ECF7] px-2 sm:inline-flex text-[#7A92AD] transition hover:bg-[#F2F7FE]"
         >
           {volume === 0 ? (
             <VolumeX className="h-3.5 w-3.5" />

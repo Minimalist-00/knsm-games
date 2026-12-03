@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import {
   formatJpy,
+  type DismissReason,
   type GameItem,
   type MemberProfile,
   type RecommendationItem,
@@ -44,7 +45,7 @@ interface DiscoverDetailModalProps {
   currentMemberId?: string | null;
   onClose: () => void;
   onAddToWishlist: (item: RecommendationItem) => Promise<void> | void;
-  onDismiss: (item: RecommendationItem) => Promise<void>;
+  onDismiss: (item: RecommendationItem, reason: DismissReason) => Promise<void>;
   onToggleVote?: (game: GameItem) => void;
   onToggleStatus?: (game: GameItem) => Promise<void> | void;
   onEditGame?: (game: GameItem) => void;
@@ -75,8 +76,9 @@ export function DiscoverDetailModal({
   const [expandedReviews, setExpandedReviews] = useState<
     Record<string, boolean>
   >({});
-  const [isAdding, setIsAdding] = useState(false);
-  const [isDismissing, setIsDismissing] = useState(false);
+  const [busyAction, setBusyAction] = useState<
+    "add" | "played" | "not_interested" | null
+  >(null);
   const [isMovingStatus, setIsMovingStatus] = useState(false);
 
   const steamAppId =
@@ -207,24 +209,24 @@ export function DiscoverDetailModal({
   ).slice(0, 10);
 
   const handleAdd = async () => {
-    if (!discoverItem || isAdding || isDismissing) return;
-    setIsAdding(true);
+    if (!discoverItem || busyAction) return;
+    setBusyAction("add");
     try {
       await onAddToWishlist(discoverItem);
       onClose();
     } finally {
-      setIsAdding(false);
+      setBusyAction(null);
     }
   };
 
-  const handleDismiss = async () => {
-    if (!discoverItem || isAdding || isDismissing) return;
-    setIsDismissing(true);
+  const handleDismiss = async (reason: DismissReason) => {
+    if (!discoverItem || busyAction) return;
+    setBusyAction(reason);
     try {
-      await onDismiss(discoverItem);
+      await onDismiss(discoverItem, reason);
       onClose();
     } finally {
-      setIsDismissing(false);
+      setBusyAction(null);
     }
   };
 
@@ -705,38 +707,66 @@ export function DiscoverDetailModal({
         </div>
 
         {/* 固定フッターアクション */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#EDF3FA] bg-white px-4 py-3 sm:px-6 sm:py-3.5">
-          {isDiscover ? (
-            <div className="flex flex-1 items-center gap-2">
+        {isDiscover ? (
+          <div className="flex flex-col gap-2.5 border-t border-[#EDF3FA] bg-white px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-6 sm:py-3.5">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
               <button
                 type="button"
                 onClick={handleAdd}
-                disabled={isAdding || isDismissing}
-                className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-full bg-gradient-to-r from-[#8BC4FC] to-[#6FAEF6] px-4 py-2.5 text-xs font-bold text-white shadow-[0_6px_16px_-4px_rgba(111,174,246,0.6)] transition hover:brightness-105 active:scale-[0.98] disabled:opacity-60 sm:flex-none sm:px-6 sm:text-sm"
+                disabled={Boolean(busyAction)}
+                className="inline-flex w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-full bg-gradient-to-r from-[#8BC4FC] to-[#6FAEF6] px-5 py-2.5 text-xs font-bold text-white shadow-[0_6px_16px_-4px_rgba(111,174,246,0.6)] transition hover:brightness-105 active:scale-[0.98] disabled:opacity-60 sm:w-auto sm:text-sm"
               >
-                {isAdding ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
+                {busyAction === "add" ? (
+                  <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
                 ) : (
-                  <Plus className="h-4 w-4" />
+                  <Plus className="h-4 w-4 shrink-0" />
                 )}
                 <span>やりたいに追加</span>
               </button>
 
-              <button
-                type="button"
-                onClick={handleDismiss}
-                disabled={isAdding || isDismissing}
-                className="inline-flex items-center justify-center gap-1.5 rounded-full border border-[#DCE8F6] bg-white px-4 py-2.5 text-xs font-semibold text-[#5B7896] transition hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600 active:scale-[0.98] disabled:opacity-60 sm:text-sm"
-              >
-                {isDismissing ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  <EyeOff className="h-4 w-4" />
-                )}
-                <span>興味なし</span>
-              </button>
+              <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center">
+                <button
+                  type="button"
+                  onClick={() => handleDismiss("played")}
+                  disabled={Boolean(busyAction)}
+                  className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-full border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-semibold text-emerald-700 transition hover:border-emerald-300 hover:bg-emerald-100/80 active:scale-[0.98] disabled:opacity-60 sm:px-4 sm:text-sm"
+                >
+                  {busyAction === "played" ? (
+                    <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
+                  ) : (
+                    <CheckCircle2 className="h-4 w-4 shrink-0" />
+                  )}
+                  <span>もう遊んだ</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => handleDismiss("not_interested")}
+                  disabled={Boolean(busyAction)}
+                  className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-full border border-slate-200 bg-white px-3.5 py-2.5 text-xs font-semibold text-slate-500 transition hover:border-slate-300 hover:bg-slate-50 hover:text-slate-700 active:scale-[0.98] disabled:opacity-60 sm:px-4 sm:text-sm"
+                >
+                  {busyAction === "not_interested" ? (
+                    <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
+                  ) : (
+                    <EyeOff className="h-4 w-4 shrink-0" />
+                  )}
+                  <span>興味なし</span>
+                </button>
+              </div>
             </div>
-          ) : (
+
+            <a
+              href={storeUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center justify-center gap-1 whitespace-nowrap py-0.5 text-xs font-medium text-[#5B7896] transition hover:text-[#2B4865] sm:rounded-full sm:border sm:border-[#DCE8F6] sm:bg-[#FAFDFE] sm:px-3.5 sm:py-2 sm:font-semibold sm:text-[#3B5B7C] sm:hover:border-[#8EC5FC] sm:hover:bg-[#EFF5FE]"
+            >
+              <span>Steamで詳細を見る</span>
+              <ExternalLink className="h-3.5 w-3.5 shrink-0" />
+            </a>
+          </div>
+        ) : (
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#EDF3FA] bg-white px-4 py-3 sm:px-6 sm:py-3.5">
             <div className="flex flex-1 items-center gap-2">
               {onToggleStatus && (
                 <button
@@ -768,18 +798,18 @@ export function DiscoverDetailModal({
                 </button>
               )}
             </div>
-          )}
 
-          <a
-            href={storeUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-1 rounded-full border border-[#DCE8F6] bg-[#FAFDFE] px-3.5 py-2.5 text-xs font-semibold text-[#3B5B7C] transition hover:border-[#8EC5FC] hover:bg-[#EFF5FE]"
-          >
-            <span>Steamで詳細を見る</span>
-            <ExternalLink className="h-3.5 w-3.5" />
-          </a>
-        </div>
+            <a
+              href={storeUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 rounded-full border border-[#DCE8F6] bg-[#FAFDFE] px-3.5 py-2.5 text-xs font-semibold text-[#3B5B7C] transition hover:border-[#8EC5FC] hover:bg-[#EFF5FE]"
+            >
+              <span>Steamで詳細を見る</span>
+              <ExternalLink className="h-3.5 w-3.5" />
+            </a>
+          </div>
+        )}
       </div>
     </div>
   );

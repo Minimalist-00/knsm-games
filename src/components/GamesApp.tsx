@@ -4,6 +4,7 @@ import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { RotateCcw, Sparkles } from "lucide-react";
 import type {
   ActiveTab,
+  DismissReason,
   DismissedRecommendationItem,
   GameItem,
   GameStatus,
@@ -27,7 +28,6 @@ import {
   DiscoverDetailModal,
   type DetailModalTarget,
 } from "./DiscoverDetailModal";
-import { AddFromDiscoverModal } from "./AddFromDiscoverModal";
 import { DismissedListModal } from "./DismissedListModal";
 import { EditGameModal, DeleteConfirmModal } from "./EditGameModal";
 import { MemberSelectModal } from "./MemberSelectModal";
@@ -100,10 +100,9 @@ export function GamesApp() {
     Record<TagCategoryId, number> | null
   >(null);
   const [isRefreshingDiscover, setIsRefreshingDiscover] = useState(false);
+  const [dismissedCount, setDismissedCount] = useState(0);
   const [isDismissedModalOpen, setIsDismissedModalOpen] = useState(false);
   const [selectedDiscoverItem, setSelectedDiscoverItem] =
-    useState<RecommendationItem | null>(null);
-  const [pendingAddFromDiscover, setPendingAddFromDiscover] =
     useState<RecommendationItem | null>(null);
   const [previewWishlistGameId, setPreviewWishlistGameId] = useState<
     number | null
@@ -183,6 +182,7 @@ export function GamesApp() {
           hasMore?: boolean;
           nextOffset?: number;
           categoryCounts?: Record<TagCategoryId, number>;
+          dismissedCount?: number;
         };
         const items = data.recommendations ?? [];
 
@@ -198,6 +198,9 @@ export function GamesApp() {
 
         if (data.categoryCounts) {
           setDiscoverCategoryCounts(data.categoryCounts);
+        }
+        if (typeof data.dismissedCount === "number") {
+          setDismissedCount(data.dismissedCount);
         }
         setDiscoverHasMore(Boolean(data.hasMore));
         setDiscoverNextOffset(data.nextOffset ?? options.offset + items.length);
@@ -367,15 +370,7 @@ export function GamesApp() {
     }
   };
 
-  const handleRequestAddFromDiscover = (item: RecommendationItem) => {
-    setPendingAddFromDiscover(item);
-  };
-
-  const handleConfirmAddFromDiscover = async (
-    item: RecommendationItem,
-    memo: string,
-    memberIds: string[]
-  ) => {
+  const handleQuickAddFromDiscover = async (item: RecommendationItem) => {
     try {
       const res = await fetch("/api/games", {
         method: "POST",
@@ -383,9 +378,8 @@ export function GamesApp() {
         body: JSON.stringify({
           steamAppId: item.steamAppId,
           status: "wishlist",
-          memo,
-          memoAuthorId: currentMemberId ?? undefined,
-          memberIds,
+          memo: "",
+          memberIds: [...ALL_MEMBER_IDS],
           votedByMemberId: currentMemberId ?? undefined,
         }),
       });
@@ -420,26 +414,38 @@ export function GamesApp() {
     }
   };
 
-  const handleDismissDiscover = async (item: RecommendationItem) => {
+  const handleDismissDiscover = async (
+    item: RecommendationItem,
+    reason: DismissReason
+  ) => {
     const prevList = recommendations;
     const prevOffset = discoverNextOffset;
+    const prevDismissedCount = dismissedCount;
     setRecommendations((prev) =>
       prev.filter((r) => r.steamAppId !== item.steamAppId)
     );
     setDiscoverNextOffset((o) => Math.max(0, o - 1));
+    setDismissedCount((c) => c + 1);
 
     try {
       const res = await fetch("/api/recommendations/dismiss", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ steamAppId: item.steamAppId }),
+        body: JSON.stringify({ steamAppId: item.steamAppId, reason }),
       });
       if (!res.ok) throw new Error("Dismiss failed");
-      notify("info", `「${item.title}」を非表示にしました`);
+      notify(
+        "info",
+        reason === "played"
+          ? `「${item.title}」を非表示（もう遊んだ）に移動しました`
+          : `「${item.title}」を非表示（興味なし）に移動しました`
+      );
     } catch {
       setRecommendations(prevList);
       setDiscoverNextOffset(prevOffset);
+      setDismissedCount(prevDismissedCount);
       notify("error", "非表示の保存に失敗しました");
+      throw new Error("Dismiss failed");
     }
   };
 
@@ -464,11 +470,15 @@ export function GamesApp() {
         hasMore?: boolean;
         nextOffset?: number;
         categoryCounts?: Record<TagCategoryId, number>;
+        dismissedCount?: number;
       };
       const items = data.recommendations ?? [];
       setRecommendations(items);
       if (data.categoryCounts) {
         setDiscoverCategoryCounts(data.categoryCounts);
+      }
+      if (typeof data.dismissedCount === "number") {
+        setDismissedCount(data.dismissedCount);
       }
       setDiscoverHasMore(Boolean(data.hasMore));
       setDiscoverNextOffset(data.nextOffset ?? items.length);
@@ -503,19 +513,62 @@ export function GamesApp() {
         hasMore?: boolean;
         nextOffset?: number;
         categoryCounts?: Record<TagCategoryId, number>;
+        dismissedCount?: number;
       };
       const items = data.recommendations ?? [];
       setRecommendations(items);
       if (data.categoryCounts) {
         setDiscoverCategoryCounts(data.categoryCounts);
       }
+      if (typeof data.dismissedCount === "number") {
+        setDismissedCount(data.dismissedCount);
+      }
       setDiscoverHasMore(Boolean(data.hasMore));
       setDiscoverNextOffset(data.nextOffset ?? items.length);
       setHasLoadedDiscover(true);
-      notify("success", `「${item.title}」をおすすめに再表示しました`);
+      notify("success", `「${item.title}」をおすすめ候補に戻しました`);
     } catch {
-      notify("error", "おすすめへの再表示に失敗しました");
+      notify("error", "おすすめへの復元に失敗しました");
       throw new Error("Restore failed");
+    }
+  };
+
+  const handleResetAllDismissed = async () => {
+    try {
+      const params = new URLSearchParams({
+        filter: discoverFilter,
+      });
+      if (discoverTagCategories.length > 0) {
+        params.set("categories", discoverTagCategories.join(","));
+      }
+      const res = await fetch(
+        `/api/recommendations/dismiss?${params.toString()}`,
+        {
+          method: "DELETE",
+        }
+      );
+      if (!res.ok) throw new Error("Reset failed");
+      const data = (await res.json()) as {
+        recommendations?: RecommendationItem[];
+        totalCount?: number;
+        hasMore?: boolean;
+        nextOffset?: number;
+        categoryCounts?: Record<TagCategoryId, number>;
+        dismissedCount?: number;
+      };
+      const items = data.recommendations ?? [];
+      setRecommendations(items);
+      if (data.categoryCounts) {
+        setDiscoverCategoryCounts(data.categoryCounts);
+      }
+      setDismissedCount(data.dismissedCount ?? 0);
+      setDiscoverHasMore(Boolean(data.hasMore));
+      setDiscoverNextOffset(data.nextOffset ?? items.length);
+      setHasLoadedDiscover(true);
+      notify("success", "非表示リストをすべてリセットしました");
+    } catch {
+      notify("error", "非表示リストのリセットに失敗しました");
+      throw new Error("Reset failed");
     }
   };
 
@@ -545,6 +598,7 @@ export function GamesApp() {
         `/api/recommendations/dismiss?steamAppId=${item.steamAppId}&skipRefresh=true`,
         { method: "DELETE" }
       );
+      setDismissedCount((c) => Math.max(0, c - 1));
 
       if (res.status === 409) {
         notify("info", `「${item.title}」はすでにリストに登録されています`);
@@ -921,6 +975,7 @@ export function GamesApp() {
               onRefreshDiscover={handleRefreshDiscover}
               isRefreshingDiscover={isRefreshingDiscover}
               onOpenDismissedList={() => setIsDismissedModalOpen(true)}
+              dismissedCount={dismissedCount}
             />
 
             {activeTab === "discover" ? (
@@ -954,8 +1009,6 @@ export function GamesApp() {
                         key={item.steamAppId}
                         item={item}
                         onSelect={setSelectedDiscoverItem}
-                        onAddToWishlist={handleRequestAddFromDiscover}
-                        onDismiss={handleDismissDiscover}
                       />
                     ))}
                   </div>
@@ -1080,18 +1133,11 @@ export function GamesApp() {
           setSelectedDiscoverItem(null);
           setPreviewWishlistGameId(null);
         }}
-        onAddToWishlist={handleRequestAddFromDiscover}
+        onAddToWishlist={handleQuickAddFromDiscover}
         onDismiss={handleDismissDiscover}
         onToggleVote={handleToggleVote}
         onToggleStatus={handleToggleStatus}
         onEditGame={setEditingGame}
-      />
-
-      <AddFromDiscoverModal
-        item={pendingAddFromDiscover}
-        members={members}
-        onClose={() => setPendingAddFromDiscover(null)}
-        onConfirm={handleConfirmAddFromDiscover}
       />
 
       <DismissedListModal
@@ -1099,6 +1145,8 @@ export function GamesApp() {
         onClose={() => setIsDismissedModalOpen(false)}
         onRestoreToDiscover={handleRestoreDismissed}
         onMoveToWishlist={handleMoveDismissedToWishlist}
+        onResetAll={handleResetAllDismissed}
+        onCountChange={setDismissedCount}
       />
 
       <EditGameModal

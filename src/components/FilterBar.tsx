@@ -85,6 +85,7 @@ interface FilterBarProps {
   onRefreshDiscover: () => void;
   isRefreshingDiscover: boolean;
   onOpenDismissedList: () => void;
+  dismissedCount: number;
 }
 
 export function FilterBar({
@@ -123,6 +124,7 @@ export function FilterBar({
   onRefreshDiscover,
   isRefreshingDiscover,
   onOpenDismissedList,
+  dismissedCount,
 }: FilterBarProps) {
   const [isFilterPanelOpen, setIsFilterPanelOpen] = useState(false);
   const [isDiscoverFilterPanelOpen, setIsDiscoverFilterPanelOpen] =
@@ -347,10 +349,24 @@ export function FilterBar({
               <button
                 type="button"
                 onClick={onOpenDismissedList}
-                className="inline-flex h-8 items-center gap-1 rounded-full border border-[#DCE8F6] bg-white px-3 text-xs font-medium text-[#5B7896] transition hover:border-[#8EC5FC] hover:bg-[#F3F8FE] hover:text-[#2B4865]"
+                data-testid="open-dismissed-list-btn"
+                className={`inline-flex h-8 items-center gap-1.5 rounded-full border bg-white px-3 text-xs font-medium transition hover:border-[#8EC5FC] hover:bg-[#F3F8FE] hover:text-[#2B4865] ${
+                  dismissedCount > 0
+                    ? "border-[#DCE8F6] text-[#3B5B7C]"
+                    : "border-[#E6EEF8] text-[#8BA4BF]"
+                }`}
               >
                 <EyeOff className="h-3.5 w-3.5" />
                 <span>非表示一覧</span>
+                <span
+                  className={`inline-flex h-4 min-w-[16px] items-center justify-center rounded-full px-1 text-[10px] font-bold leading-none ${
+                    dismissedCount > 0
+                      ? "bg-[#EFF5FC] text-[#3B5B7C]"
+                      : "bg-[#F3F7FD] text-[#8BA4BF]"
+                  }`}
+                >
+                  {dismissedCount}
+                </span>
               </button>
             </div>
           </div>

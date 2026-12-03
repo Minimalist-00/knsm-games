@@ -5,6 +5,7 @@ import {
   candidateGames,
   dismissedRecommendations,
   recommendationCache,
+  type DismissReason,
 } from "@/db/schema";
 import {
   getPaginatedRecommendations,
@@ -21,6 +22,7 @@ export async function GET() {
     const rows = await db
       .select({
         steamAppId: dismissedRecommendations.steamAppId,
+        reason: dismissedRecommendations.reason,
         dismissedAt: dismissedRecommendations.createdAt,
         title: candidateGames.title,
         headerImage: candidateGames.headerImage,
@@ -44,6 +46,7 @@ export async function GET() {
         row.headerImage ??
         `https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/${row.steamAppId}/header.jpg`,
       storeUrl: `https://store.steampowered.com/app/${row.steamAppId}/`,
+      reason: (row.reason ?? "not_interested") as DismissReason,
       isFree: row.isFree ?? false,
       priceInitial: row.priceInitial ?? null,
       priceFinal: row.priceFinal ?? null,
@@ -52,7 +55,7 @@ export async function GET() {
       dismissedAt: row.dismissedAt.toISOString(),
     }));
 
-    return NextResponse.json({ items });
+    return NextResponse.json({ items, count: items.length });
   } catch (error) {
     console.error("[GET /api/recommendations/dismiss]", error);
     return NextResponse.json(
@@ -64,7 +67,10 @@ export async function GET() {
 
 export async function POST(request: NextRequest) {
   try {
-    const body = (await request.json()) as { steamAppId?: number };
+    const body = (await request.json()) as {
+      steamAppId?: number;
+      reason?: unknown;
+    };
     const appId = body.steamAppId;
 
     if (typeof appId !== "number" || !Number.isInteger(appId) || appId <= 0) {
@@ -74,17 +80,33 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    let reason: DismissReason = "not_interested";
+    if (body.reason !== undefined) {
+      if (body.reason === "played" || body.reason === "not_interested") {
+        reason = body.reason;
+      } else {
+        return NextResponse.json(
+          { error: "有効な reason を指定してください" },
+          { status: 400 }
+        );
+      }
+    }
+
     const db = getDb();
+    const now = new Date();
     await db
       .insert(dismissedRecommendations)
-      .values({ steamAppId: appId })
-      .onConflictDoNothing();
+      .values({ steamAppId: appId, reason, createdAt: now })
+      .onConflictDoUpdate({
+        target: dismissedRecommendations.steamAppId,
+        set: { reason, createdAt: now },
+      });
 
     await db
       .delete(recommendationCache)
       .where(eq(recommendationCache.steamAppId, appId));
 
-    return NextResponse.json({ ok: true, steamAppId: appId });
+    return NextResponse.json({ ok: true, steamAppId: appId, reason });
   } catch (error) {
     console.error("[POST /api/recommendations/dismiss]", error);
     return NextResponse.json(

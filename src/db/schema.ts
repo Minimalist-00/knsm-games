@@ -134,8 +134,14 @@ export const candidateGames = pgTable(
 export type CandidateGame = typeof candidateGames.$inferSelect;
 export type NewCandidateGame = typeof candidateGames.$inferInsert;
 
+export type DismissReason = "played" | "not_interested";
+
 export const dismissedRecommendations = pgTable("dismissed_recommendations", {
   steamAppId: integer("steam_app_id").primaryKey(),
+  reason: text("reason")
+    .$type<DismissReason>()
+    .notNull()
+    .default("not_interested"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 

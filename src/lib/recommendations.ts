@@ -32,6 +32,7 @@ export interface PaginatedRecommendationsResult {
   hasMore: boolean;
   nextOffset: number;
   categoryCounts: Record<TagCategoryId, number>;
+  dismissedCount: number;
 }
 
 function l2Normalize(vec: number[]): number[] {
@@ -555,6 +556,8 @@ export async function refreshRecommendations(): Promise<RecommendationItem[]> {
   const negCentroid = computeWeightedCentroid(negativePoints);
 
   // 各クラスタ重心に近い未登録・未非表示の候補ゲームを pgvector で取得
+  // NOTE: dismissed_recommendations の 'played'（もう遊んだ）と 'not_interested'（興味なし）は
+  // どちらもおすすめ一覧からは除外するが、'played' は negativePoints（減点重心）には含めず中立扱いとする
   const candidateMap = new Map<number, CandidateRowWithVec>();
 
   for (const centroid of centroids) {
@@ -782,6 +785,10 @@ export async function getPaginatedRecommendations(options?: {
   const categories = options?.categories ?? [];
   const db = getDb();
 
+  const [{ dismissedCount }] = await db
+    .select({ dismissedCount: sql<number>`count(*)::int` })
+    .from(dismissedRecommendations);
+
   // キャッシュが完全に空のときだけ自動計算を実行
   const [{ cacheCount }] = await db
     .select({ cacheCount: sql<number>`count(*)::int` })
@@ -800,6 +807,7 @@ export async function getPaginatedRecommendations(options?: {
         hasMore: false,
         nextOffset: 0,
         categoryCounts: countGamesByTagCategory([]),
+        dismissedCount,
       };
     }
   }
@@ -858,6 +866,7 @@ export async function getPaginatedRecommendations(options?: {
       hasMore: false,
       nextOffset: offset,
       categoryCounts,
+      dismissedCount,
     };
   }
 
@@ -871,6 +880,7 @@ export async function getPaginatedRecommendations(options?: {
     hasMore,
     nextOffset,
     categoryCounts,
+    dismissedCount,
   };
 }
 

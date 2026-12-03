@@ -100,11 +100,14 @@ export interface RecommendationItem {
   updatedAt: string;
 }
 
+export type DismissReason = "played" | "not_interested";
+
 export interface DismissedRecommendationItem {
   steamAppId: number;
   title: string;
   headerImage: string;
   storeUrl: string;
+  reason: DismissReason;
   isFree: boolean;
   priceInitial: number | null;
   priceFinal: number | null;
