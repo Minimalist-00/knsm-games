@@ -89,6 +89,7 @@ export function EditGameModal({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSaving) return;
     setIsSaving(true);
     try {
       await onSave(game.id, memo, maxPlayers, memberIds);
@@ -317,6 +318,16 @@ export function EditGameModal({
               rows={3}
               value={memo}
               onChange={(e) => setMemo(e.target.value)}
+              onKeyDown={(e) => {
+                if (
+                  (e.ctrlKey || e.metaKey) &&
+                  e.key === "Enter" &&
+                  !e.nativeEvent.isComposing
+                ) {
+                  e.preventDefault();
+                  e.currentTarget.form?.requestSubmit();
+                }
+              }}
               placeholder="セール待ち、週末に4人でやりたい、など（空にすると自分のメモを削除）"
               className="w-full rounded-2xl border p-3.5 text-base placeholder:text-[#96ADC6] focus:bg-white focus:outline-none focus:ring-2 sm:text-sm"
               style={

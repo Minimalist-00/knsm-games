@@ -172,6 +172,16 @@ export function AddFromDiscoverModal({
               autoFocus
               value={memo}
               onChange={(e) => setMemo(e.target.value)}
+              onKeyDown={(e) => {
+                if (
+                  (e.ctrlKey || e.metaKey) &&
+                  e.key === "Enter" &&
+                  !e.nativeEvent.isComposing
+                ) {
+                  e.preventDefault();
+                  e.currentTarget.form?.requestSubmit();
+                }
+              }}
               placeholder="セール待ち、週末に4人でやりたい、など（空欄のままでも追加できます）"
               className="w-full rounded-2xl border border-[#D8E6F6] bg-[#FAFDFE] p-3.5 text-base text-[#2B4865] placeholder:text-[#96ADC6] focus:border-[#7CB9F7] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#7CB9F7]/25 sm:text-sm"
             />
