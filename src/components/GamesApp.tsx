@@ -17,9 +17,11 @@ import { QuickAddBar } from "./QuickAddBar";
 import {
   FilterBar,
   type DiscoverFilterOption,
+  type PlayedViewMode,
   type PlayerCountFilterOption,
 } from "./FilterBar";
 import { GameCard } from "./GameCard";
+import { TierBoard, type TierUpdateItem } from "./TierBoard";
 import { DiscoverCard } from "./DiscoverCard";
 import {
   DiscoverDetailModal,
@@ -32,6 +34,10 @@ import { MemberSelectModal } from "./MemberSelectModal";
 import { FullPageSkeleton, CardGridSkeleton } from "./SkeletonLoader";
 import { ToastContainer } from "./ToastContainer";
 import { ALL_MEMBER_IDS, CURRENT_MEMBER_STORAGE_KEY } from "@/lib/members";
+import {
+  matchesSelectedTagCategories,
+  type TagCategoryId,
+} from "@/lib/tag-categories";
 
 const DISCOVER_PAGE_SIZE = 24;
 const DISCOVER_GRID_CLASS =
@@ -71,6 +77,10 @@ export function GamesApp() {
   const [onlyMac, setOnlyMac] = useState(false);
   const [showComingSoon, setShowComingSoon] = useState(false);
   const [sortBy, setSortBy] = useState<SortOption>("newest");
+  const [selectedTagCategories, setSelectedTagCategories] = useState<
+    TagCategoryId[]
+  >([]);
+  const [playedViewMode, setPlayedViewMode] = useState<PlayedViewMode>("list");
 
   // Discover state
   const [recommendations, setRecommendations] = useState<RecommendationItem[]>(
@@ -622,19 +632,44 @@ export function GamesApp() {
     );
   };
 
-  const wishlistCount = useMemo(
-    () => games.filter((g) => g.status === "wishlist").length,
+  const handleToggleTagCategory = useCallback((categoryId: TagCategoryId) => {
+    setSelectedTagCategories((prev) =>
+      prev.includes(categoryId)
+        ? prev.filter((id) => id !== categoryId)
+        : [...prev, categoryId]
+    );
+  }, []);
+
+  const handleClearTagCategories = useCallback(() => {
+    setSelectedTagCategories([]);
+  }, []);
+
+  const handleGamesTierChange = useCallback((updates: TierUpdateItem[]) => {
+    if (updates.length === 0) return;
+    const updateMap = new Map(updates.map((u) => [u.id, u]));
+    setGames((prev) =>
+      prev.map((g) => {
+        const u = updateMap.get(g.id);
+        return u ? { ...g, tier: u.tier, tierOrder: u.tierOrder } : g;
+      })
+    );
+  }, []);
+
+  const wishlistGames = useMemo(
+    () => games.filter((g) => g.status === "wishlist"),
     [games]
   );
+  const playedGames = useMemo(
+    () => games.filter((g) => g.status === "played"),
+    [games]
+  );
+
+  const wishlistCount = wishlistGames.length;
   const comingSoonCount = useMemo(
-    () =>
-      games.filter((g) => g.status === "wishlist" && g.comingSoon).length,
-    [games]
+    () => wishlistGames.filter((g) => g.comingSoon).length,
+    [wishlistGames]
   );
-  const playedCount = useMemo(
-    () => games.filter((g) => g.status === "played").length,
-    [games]
-  );
+  const playedCount = playedGames.length;
 
   const tabGames = useMemo(
     () =>
@@ -678,6 +713,13 @@ export function GamesApp() {
         }
       }
       if (onlyMac && !g.supportsMac) {
+        return false;
+      }
+      if (
+        activeTab === "wishlist" &&
+        selectedTagCategories.length > 0 &&
+        !matchesSelectedTagCategories(g, selectedTagCategories)
+      ) {
         return false;
       }
       return true;
@@ -733,12 +775,14 @@ export function GamesApp() {
     });
   }, [
     tabGames,
+    activeTab,
     voteFilter,
     currentMemberId,
     onlyDiscount,
     activeFilterMemberIds,
     minPlayersFilter,
     onlyMac,
+    selectedTagCategories,
     sortBy,
   ]);
 
@@ -749,7 +793,8 @@ export function GamesApp() {
     onlyDiscount ||
     isMemberFiltering ||
     minPlayersFilter !== null ||
-    onlyMac;
+    onlyMac ||
+    (activeTab === "wishlist" && selectedTagCategories.length > 0);
 
   return (
     <div className="min-h-screen bg-[#F3F7FD]">
@@ -790,6 +835,12 @@ export function GamesApp() {
               showComingSoon={showComingSoon}
               onToggleComingSoon={() => setShowComingSoon((v) => !v)}
               comingSoonCount={comingSoonCount}
+              wishlistGames={wishlistGames}
+              selectedTagCategories={selectedTagCategories}
+              onToggleTagCategory={handleToggleTagCategory}
+              onClearTagCategories={handleClearTagCategories}
+              playedViewMode={playedViewMode}
+              onChangePlayedViewMode={setPlayedViewMode}
               discoverFilter={discoverFilter}
               onChangeDiscoverFilter={handleChangeDiscoverFilter}
               onRefreshDiscover={handleRefreshDiscover}
@@ -859,6 +910,20 @@ export function GamesApp() {
               <CardGridSkeleton
                 count={Math.max(4, Math.min(8, tabGames.length || 4))}
               />
+            ) : activeTab === "played" && playedViewMode === "tier" ? (
+              playedGames.length === 0 ? (
+                <div className="flex flex-col items-center justify-center rounded-3xl border border-dashed border-[#D3E2F4] bg-white/85 px-6 py-16 text-center shadow-[0_6px_24px_-6px_rgba(120,165,215,0.12)]">
+                  <p className="text-sm font-medium text-[#5B7896]">
+                    プレイ済みのゲームはまだありません。
+                  </p>
+                </div>
+              ) : (
+                <TierBoard
+                  games={playedGames}
+                  onGamesTierChange={handleGamesTierChange}
+                  onNotify={notify}
+                />
+              )
             ) : filteredGames.length === 0 ? (
               <div className="flex flex-col items-center justify-center rounded-3xl border border-dashed border-[#D3E2F4] bg-white/85 px-6 py-16 text-center shadow-[0_6px_24px_-6px_rgba(120,165,215,0.12)]">
                 <p className="text-sm font-medium text-[#5B7896]">
@@ -877,6 +942,9 @@ export function GamesApp() {
                       setActiveFilterMemberIds([]);
                       setMinPlayersFilter(null);
                       setOnlyMac(false);
+                      if (activeTab === "wishlist") {
+                        setSelectedTagCategories([]);
+                      }
                     }}
                     className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-[#DCE8F6] bg-white px-4 py-2 text-xs font-semibold text-[#3B5B7C] shadow-2xs hover:bg-[#F3F8FE]"
                   >

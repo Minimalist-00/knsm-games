@@ -15,18 +15,24 @@ import {
   Sparkles,
   RefreshCw,
   EyeOff,
+  LayoutGrid,
+  Trophy,
 } from "lucide-react";
 import type {
   ActiveTab,
+  GameItem,
   MemberProfile,
   SortOption,
   VoteFilterOption,
 } from "@/types/game";
+import type { TagCategoryId } from "@/lib/tag-categories";
 import { MemberAvatar } from "./MemberAvatar";
 import { AppleLogoIcon } from "./PlatformIcons";
+import { TagCategoryFilter } from "./TagCategoryFilter";
 
 export type PlayerCountFilterOption = null | 2 | 3 | 4;
 export type DiscoverFilterOption = "all" | "recent" | "discount";
+export type PlayedViewMode = "list" | "tier";
 
 const PLAYER_FILTER_CHOICES: Array<{ value: 2 | 3 | 4; label: string }> = [
   { value: 2, label: "2人" },
@@ -61,6 +67,14 @@ interface FilterBarProps {
   showComingSoon: boolean;
   onToggleComingSoon: () => void;
   comingSoonCount: number;
+  // やりたい限定 タグカテゴリ絞り込み
+  wishlistGames: GameItem[];
+  selectedTagCategories: TagCategoryId[];
+  onToggleTagCategory: (id: TagCategoryId) => void;
+  onClearTagCategories: () => void;
+  // プレイ済み限定 一覧 / Tier表 切替
+  playedViewMode: PlayedViewMode;
+  onChangePlayedViewMode: (mode: PlayedViewMode) => void;
   // Discover 用コントロール
   discoverFilter: DiscoverFilterOption;
   onChangeDiscoverFilter: (value: DiscoverFilterOption) => void;
@@ -90,6 +104,12 @@ export function FilterBar({
   showComingSoon,
   onToggleComingSoon,
   comingSoonCount,
+  wishlistGames,
+  selectedTagCategories,
+  onToggleTagCategory,
+  onClearTagCategories,
+  playedViewMode,
+  onChangePlayedViewMode,
   discoverFilter,
   onChangeDiscoverFilter,
   onRefreshDiscover,
@@ -110,11 +130,15 @@ export function FilterBar({
 
   const isMemberFiltering = activeFilterMemberIds.length > 0;
 
-  const hasAdvancedFilter =
-    isMemberFiltering ||
-    minPlayersFilter !== null ||
-    onlyMac ||
-    (activeTab === "wishlist" && showComingSoon);
+  const advancedFilterCount =
+    (isMemberFiltering ? 1 : 0) +
+    (minPlayersFilter !== null ? 1 : 0) +
+    (onlyMac ? 1 : 0) +
+    (activeTab === "wishlist" && showComingSoon ? 1 : 0) +
+    (activeTab === "wishlist" ? selectedTagCategories.length : 0);
+
+  const hasAdvancedFilter = advancedFilterCount > 0;
+  const isPlayedTierMode = activeTab === "played" && playedViewMode === "tier";
 
   return (
     <div className="space-y-2.5">
@@ -254,6 +278,44 @@ export function FilterBar({
         ) : (
           /* 既存 やりたい / プレイ済み 用フィルター & ソートコントロール（常に1行） */
           <div className="flex flex-nowrap items-center gap-1.5 sm:gap-2">
+            {/* プレイ済みタブ限定: 一覧 / Tier表 切り替えスイッチ */}
+            {activeTab === "played" && (
+              <div
+                className="inline-flex h-9 shrink-0 items-center gap-0.5 rounded-full border border-[#DCE8F6] bg-white p-0.5 shadow-2xs"
+                role="group"
+                aria-label="プレイ済み表示切り替え"
+              >
+                <button
+                  type="button"
+                  data-testid="played-view-list"
+                  onClick={() => onChangePlayedViewMode("list")}
+                  aria-pressed={playedViewMode === "list"}
+                  className={`inline-flex h-7.5 items-center gap-1 whitespace-nowrap rounded-full px-2.5 text-xs font-medium transition sm:px-3 ${
+                    playedViewMode === "list"
+                      ? "bg-[#3A5A7C] text-white shadow-2xs"
+                      : "text-[#5B7896] hover:text-[#2B4865]"
+                  }`}
+                >
+                  <LayoutGrid className="h-3.5 w-3.5" />
+                  <span>一覧</span>
+                </button>
+                <button
+                  type="button"
+                  data-testid="played-view-tier"
+                  onClick={() => onChangePlayedViewMode("tier")}
+                  aria-pressed={playedViewMode === "tier"}
+                  className={`inline-flex h-7.5 items-center gap-1 whitespace-nowrap rounded-full px-2.5 text-xs font-medium transition sm:px-3 ${
+                    playedViewMode === "tier"
+                      ? "bg-[#3A5A7C] text-white shadow-2xs"
+                      : "text-[#5B7896] hover:text-[#2B4865]"
+                  }`}
+                >
+                  <Trophy className="h-3.5 w-3.5" />
+                  <span>Tier表</span>
+                </button>
+              </div>
+            )}
+
             {/* やりたい投票フィルター（「やりたい」タブのみ：押すたびに すべて → 自分の♡ → 2人以上♡） */}
             {activeTab === "wishlist" && (
               <button
@@ -296,68 +358,82 @@ export function FilterBar({
               </button>
             )}
 
-            {/* 割引中のみトグル */}
-            <button
-              type="button"
-              onClick={onToggleDiscount}
-              aria-pressed={onlyDiscount}
-              aria-label="割引中で絞り込み"
-              title="割引中"
-              className={`inline-flex h-9 w-9 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full border text-xs font-medium transition active:scale-[0.98] sm:w-auto sm:px-3.5 ${
-                onlyDiscount
-                  ? "border-emerald-300 bg-emerald-50 text-emerald-700 shadow-2xs"
-                  : "border-[#DCE8F6] bg-white text-[#5B7896] hover:border-[#A8CCF5] hover:text-[#2B4865]"
-              }`}
-            >
-              <Percent className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
-              <span className="hidden sm:inline">割引中</span>
-            </button>
+            {!isPlayedTierMode && (
+              <>
+                {/* 割引中のみトグル */}
+                <button
+                  type="button"
+                  onClick={onToggleDiscount}
+                  aria-pressed={onlyDiscount}
+                  aria-label="割引中で絞り込み"
+                  title="割引中"
+                  className={`inline-flex h-9 w-9 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full border text-xs font-medium transition active:scale-[0.98] sm:w-auto sm:px-3.5 ${
+                    onlyDiscount
+                      ? "border-emerald-300 bg-emerald-50 text-emerald-700 shadow-2xs"
+                      : "border-[#DCE8F6] bg-white text-[#5B7896] hover:border-[#A8CCF5] hover:text-[#2B4865]"
+                  }`}
+                >
+                  <Percent className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
+                  <span className="hidden sm:inline">割引中</span>
+                </button>
 
-            {/* 絞り込みパネル開閉ボタン（固定テキスト「絞り込み」） */}
-            <button
-              type="button"
-              onClick={() => setIsFilterPanelOpen((prev) => !prev)}
-              aria-expanded={isFilterPanelOpen}
-              className={`inline-flex h-9 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-2.5 text-xs font-medium transition active:scale-[0.98] sm:gap-1.5 sm:px-3.5 ${
-                isFilterPanelOpen || hasAdvancedFilter
-                  ? "border-[#8EC5FC] bg-[#EAF3FE] text-[#2B5D95] shadow-2xs"
-                  : "border-[#DCE8F6] bg-white text-[#5B7896] hover:border-[#A8CCF5] hover:text-[#2B4865]"
-              }`}
-            >
-              <SlidersHorizontal className="h-3.5 w-3.5" />
-              <span>絞り込み</span>
-              {isFilterPanelOpen ? (
-                <ChevronUp className="h-3.5 w-3.5" />
-              ) : (
-                <ChevronDown className="h-3.5 w-3.5" />
-              )}
-            </button>
+                {/* 絞り込みパネル開閉ボタン（固定テキスト「絞り込み」＋適用数バッジ） */}
+                <button
+                  type="button"
+                  data-testid="filter-panel-toggle"
+                  onClick={() => setIsFilterPanelOpen((prev) => !prev)}
+                  aria-expanded={isFilterPanelOpen}
+                  className={`inline-flex h-9 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-2.5 text-xs font-medium transition active:scale-[0.98] sm:gap-1.5 sm:px-3.5 ${
+                    isFilterPanelOpen || hasAdvancedFilter
+                      ? "border-[#8EC5FC] bg-[#EAF3FE] text-[#2B5D95] shadow-2xs"
+                      : "border-[#DCE8F6] bg-white text-[#5B7896] hover:border-[#A8CCF5] hover:text-[#2B4865]"
+                  }`}
+                >
+                  <SlidersHorizontal className="h-3.5 w-3.5" />
+                  <span>絞り込み</span>
+                  {advancedFilterCount > 0 && (
+                    <span
+                      data-testid="filter-active-badge"
+                      className="inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#4A89DC] px-1 text-[10px] font-bold leading-none text-white"
+                    >
+                      {advancedFilterCount}
+                    </span>
+                  )}
+                  {isFilterPanelOpen ? (
+                    <ChevronUp className="h-3.5 w-3.5" />
+                  ) : (
+                    <ChevronDown className="h-3.5 w-3.5" />
+                  )}
+                </button>
 
-            {/* ソート */}
-            <div className="relative ml-auto flex min-w-0 shrink items-center lg:ml-0">
-              <ArrowUpDown className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-[#8BA4BF] sm:left-3" />
-              <select
-                value={sortBy}
-                onChange={(e) => onSortChange(e.target.value as SortOption)}
-                aria-label="並び替え"
-                className="h-9 max-w-full rounded-full border border-[#DCE8F6] bg-white pl-7 pr-2.5 text-xs font-medium text-[#2B4865] transition hover:border-[#A8CCF5] focus:border-[#7CB9F7] focus:outline-none focus:ring-2 focus:ring-[#7CB9F7]/25 sm:pl-8 sm:pr-3.5"
-              >
-                <option value="newest">追加日新しい順</option>
-                {activeTab === "wishlist" && (
-                  <option value="popular">人気順（♡が多い順）</option>
-                )}
-                <option value="price_asc">価格が安い順</option>
-                <option value="price_desc">価格が高い順</option>
-                <option value="discount_desc">割引率が高い順</option>
-              </select>
-            </div>
+                {/* ソート */}
+                <div className="relative ml-auto flex min-w-0 shrink items-center lg:ml-0">
+                  <ArrowUpDown className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-[#8BA4BF] sm:left-3" />
+                  <select
+                    value={sortBy}
+                    onChange={(e) => onSortChange(e.target.value as SortOption)}
+                    aria-label="並び替え"
+                    className="h-9 max-w-full rounded-full border border-[#DCE8F6] bg-white pl-7 pr-2.5 text-xs font-medium text-[#2B4865] transition hover:border-[#A8CCF5] focus:border-[#7CB9F7] focus:outline-none focus:ring-2 focus:ring-[#7CB9F7]/25 sm:pl-8 sm:pr-3.5"
+                  >
+                    <option value="newest">追加日新しい順</option>
+                    {activeTab === "wishlist" && (
+                      <option value="popular">人気順（♡が多い順）</option>
+                    )}
+                    <option value="price_asc">価格が安い順</option>
+                    <option value="price_desc">価格が高い順</option>
+                    <option value="discount_desc">割引率が高い順</option>
+                  </select>
+                </div>
+              </>
+            )}
           </div>
         )}
       </div>
 
-      {/* 開閉式 絞り込みパネル（やりたい・プレイ済みのみ） */}
-      {activeTab !== "discover" && isFilterPanelOpen && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E2ECF7] bg-white px-3.5 py-3 shadow-[0_6px_20px_-6px_rgba(120,165,215,0.16)]">
+      {/* 開閉式 絞り込みパネル（やりたい・プレイ済み一覧のみ） */}
+      {activeTab !== "discover" && !isPlayedTierMode && isFilterPanelOpen && (
+        <div className="space-y-3 rounded-2xl border border-[#E2ECF7] bg-white px-3.5 py-3 shadow-[0_6px_20px_-6px_rgba(120,165,215,0.16)]">
+          <div className="flex flex-wrap items-center justify-between gap-3">
           {/* メンバーアバター絞り込み */}
           <div
             data-testid="filter-members"
@@ -485,6 +561,17 @@ export function FilterBar({
               </button>
             )}
           </div>
+          </div>
+
+          {/* 「やりたい」タブ限定: カテゴライズ済みタグフィルター */}
+          {activeTab === "wishlist" && (
+            <TagCategoryFilter
+              games={wishlistGames}
+              selectedCategories={selectedTagCategories}
+              onToggleCategory={onToggleTagCategory}
+              onClearCategories={onClearTagCategories}
+            />
+          )}
         </div>
       )}
     </div>

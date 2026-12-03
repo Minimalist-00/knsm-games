@@ -3,6 +3,11 @@ import { eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { games } from "@/db/schema";
 import { fetchSteamAppDetails } from "@/lib/steam";
+import {
+  fetchSteamReviewSummary,
+  fetchSteamUserTags,
+  fetchSteamUserTagsBatch,
+} from "@/lib/steam-extended";
 
 export const maxDuration = 60;
 
@@ -32,6 +37,10 @@ export async function POST(request: NextRequest) {
     const db = getDb();
     const allGames = await db.select().from(games);
 
+    const userTagsMap = await fetchSteamUserTagsBatch(
+      allGames.map((g) => g.steamAppId)
+    ).catch(() => new Map<number, string[]>());
+
     let updatedCount = 0;
     let failedCount = 0;
     const errors: Array<{ steamAppId: number; title: string; reason: string }> =
@@ -46,7 +55,10 @@ export async function POST(request: NextRequest) {
       }
 
       try {
-        const details = await fetchSteamAppDetails(game.steamAppId);
+        const [details, reviewInfo] = await Promise.all([
+          fetchSteamAppDetails(game.steamAppId),
+          fetchSteamReviewSummary(game.steamAppId).catch(() => null),
+        ]);
         if (!details) {
           failedCount++;
           errors.push({
@@ -55,6 +67,19 @@ export async function POST(request: NextRequest) {
             reason: "Not found on Steam",
           });
           continue;
+        }
+
+        const batchTags = userTagsMap.get(game.steamAppId) ?? [];
+        let nextUserTags = game.userTags ?? [];
+        if (batchTags.length > 0) {
+          nextUserTags = batchTags;
+        } else if (nextUserTags.length === 0) {
+          const fallbackTags = await fetchSteamUserTags(game.steamAppId).catch(
+            () => [] as string[]
+          );
+          if (fallbackTags.length > 0) {
+            nextUserTags = fallbackTags;
+          }
         }
 
         const now = new Date();
@@ -74,6 +99,14 @@ export async function POST(request: NextRequest) {
             releaseDateText: details.releaseDateText,
             supportsWindows: details.supportsWindows,
             supportsMac: details.supportsMac,
+            userTags: nextUserTags,
+            ...(reviewInfo
+              ? {
+                  reviewSummary: reviewInfo.reviewSummary,
+                  reviewPercent: reviewInfo.reviewPercent,
+                  reviewCount: reviewInfo.reviewCount,
+                }
+              : {}),
             priceUpdatedAt: now,
             updatedAt: now,
           })

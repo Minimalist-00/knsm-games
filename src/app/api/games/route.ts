@@ -3,6 +3,10 @@ import { desc, eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { games, gamePublicColumns, recommendationCache, type GameStatus } from "@/db/schema";
 import { extractSteamAppId, fetchSteamAppDetails } from "@/lib/steam";
+import {
+  fetchSteamReviewSummary,
+  fetchSteamUserTags,
+} from "@/lib/steam-extended";
 import { ALL_MEMBER_IDS } from "@/lib/members";
 
 export async function GET() {
@@ -144,6 +148,15 @@ export async function POST(request: NextRequest) {
     const memberMemos: Record<string, string> =
       memo && memoAuthorId ? { [memoAuthorId]: memo } : {};
 
+    const [userTags, reviewInfo] = await Promise.all([
+      fetchSteamUserTags(details.steamAppId).catch(() => [] as string[]),
+      fetchSteamReviewSummary(details.steamAppId).catch(() => ({
+        reviewSummary: null,
+        reviewPercent: null,
+        reviewCount: null,
+      })),
+    ]);
+
     const [inserted] = await db
       .insert(games)
       .values({
@@ -169,6 +182,10 @@ export async function POST(request: NextRequest) {
         releaseDateText: details.releaseDateText,
         supportsWindows: details.supportsWindows,
         supportsMac: details.supportsMac,
+        userTags,
+        reviewSummary: reviewInfo.reviewSummary,
+        reviewPercent: reviewInfo.reviewPercent,
+        reviewCount: reviewInfo.reviewCount,
       })
       .returning(gamePublicColumns);
 

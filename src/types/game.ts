@@ -1,4 +1,5 @@
 export type GameStatus = "wishlist" | "played";
+export type GameTier = "GOD" | "S" | "A" | "B" | "C";
 export type ActiveTab = GameStatus | "discover";
 
 export interface MemberProfile {
@@ -35,6 +36,12 @@ export interface GameItem {
   releaseDateText: string;
   supportsWindows: boolean;
   supportsMac: boolean;
+  userTags: string[];
+  reviewSummary: string | null;
+  reviewPercent: number | null;
+  reviewCount: number | null;
+  tier: GameTier | null;
+  tierOrder: number;
   createdAt: string;
   updatedAt: string;
   priceUpdatedAt: string;

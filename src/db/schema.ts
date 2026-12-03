@@ -12,6 +12,7 @@ import {
 } from "drizzle-orm/pg-core";
 
 export type GameStatus = "wishlist" | "played";
+export type GameTier = "GOD" | "S" | "A" | "B" | "C";
 
 export const games = pgTable("games", {
   id: serial("id").primaryKey(),
@@ -46,6 +47,12 @@ export const games = pgTable("games", {
   releaseDateText: text("release_date_text").notNull().default("None"),
   supportsWindows: boolean("supports_windows").notNull().default(true),
   supportsMac: boolean("supports_mac").notNull().default(false),
+  userTags: jsonb("user_tags").$type<string[]>().notNull().default([]),
+  reviewSummary: text("review_summary"),
+  reviewPercent: integer("review_percent"),
+  reviewCount: integer("review_count"),
+  tier: text("tier").$type<GameTier | null>().default(null),
+  tierOrder: integer("tier_order").notNull().default(0),
   embedding: vector("embedding", { dimensions: 768 }),
   sentimentScore: real("sentiment_score"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
@@ -83,6 +90,12 @@ export const gamePublicColumns = {
   releaseDateText: games.releaseDateText,
   supportsWindows: games.supportsWindows,
   supportsMac: games.supportsMac,
+  userTags: games.userTags,
+  reviewSummary: games.reviewSummary,
+  reviewPercent: games.reviewPercent,
+  reviewCount: games.reviewCount,
+  tier: games.tier,
+  tierOrder: games.tierOrder,
   sentimentScore: games.sentimentScore,
   createdAt: games.createdAt,
   updatedAt: games.updatedAt,

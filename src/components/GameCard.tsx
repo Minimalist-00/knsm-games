@@ -22,6 +22,7 @@ import {
 } from "@/lib/members";
 import { MemberAvatar } from "./MemberAvatar";
 import { PlatformIcons } from "./PlatformIcons";
+import { ReviewSummaryBadge } from "./ReviewSummaryBadge";
 
 interface GameCardProps {
   game: GameItem;
@@ -398,6 +399,16 @@ export function GameCard({
                 </span>
               )}
             </button>
+          )}
+
+          {game.reviewSummary && (
+            <div className="flex flex-wrap items-center gap-1 pt-0.5">
+              <ReviewSummaryBadge
+                reviewSummary={game.reviewSummary}
+                reviewPercent={game.reviewPercent}
+                reviewCount={game.reviewCount}
+              />
+            </div>
           )}
         </div>
 
