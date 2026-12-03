@@ -926,6 +926,7 @@ export function GamesApp() {
         members={members}
         currentMemberId={currentMemberId}
         onOpenMemberSelect={() => setIsMemberModalOpen(true)}
+        isMemberLoading={isInitialLoading}
         bgmSuspended={
           selectedDiscoverItem !== null || previewWishlistGameId !== null
         }

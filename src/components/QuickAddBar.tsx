@@ -34,6 +34,7 @@ interface QuickAddBarProps {
   currentMemberId: string | null;
   onOpenMemberSelect: () => void;
   bgmSuspended?: boolean;
+  isMemberLoading?: boolean;
   onGameAdded: (game: GameItem) => void;
   onNotify: (type: "success" | "error" | "info", message: string) => void;
 }
@@ -59,6 +60,7 @@ export function QuickAddBar({
   currentMemberId,
   onOpenMemberSelect,
   bgmSuspended = false,
+  isMemberLoading = false,
   onGameAdded,
   onNotify,
 }: QuickAddBarProps) {
@@ -378,6 +380,12 @@ export function QuickAddBar({
               )}
             </div>
 
+            {isMemberLoading && !currentMember ? (
+              <span
+                aria-hidden
+                className="inline-block h-[34px] w-[34px] shrink-0 animate-pulse rounded-full bg-[#E5EFFB] sm:h-[38px] sm:w-[38px]"
+              />
+            ) : (
             <button
               type="button"
               onClick={onOpenMemberSelect}
@@ -418,6 +426,7 @@ export function QuickAddBar({
                 </span>
               )}
             </button>
+            )}
           </div>
         </div>
       </header>
