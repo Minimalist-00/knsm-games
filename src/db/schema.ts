@@ -27,6 +27,10 @@ export const games = pgTable("games", {
     .$type<string[]>()
     .notNull()
     .default(["member_1", "member_2", "member_3", "member_4"]),
+  votedMemberIds: jsonb("voted_member_ids")
+    .$type<string[]>()
+    .notNull()
+    .default([]),
   isFavorite: boolean("is_favorite").notNull().default(false),
   genres: jsonb("genres").$type<string[]>().notNull().default([]),
   categories: jsonb("categories").$type<string[]>().notNull().default([]),
@@ -62,6 +66,7 @@ export const gamePublicColumns = {
   playerCount: games.playerCount,
   maxPlayers: games.maxPlayers,
   memberIds: games.memberIds,
+  votedMemberIds: games.votedMemberIds,
   isFavorite: games.isFavorite,
   genres: games.genres,
   categories: games.categories,

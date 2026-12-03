@@ -4,6 +4,7 @@ export type ActiveTab = GameStatus | "discover";
 export interface MemberProfile {
   id: string;
   name: string;
+  color: string;
   steamId64?: string;
   avatarUrl: string | null;
   profileUrl: string;
@@ -21,6 +22,7 @@ export interface GameItem {
   playerCount: string;
   maxPlayers: number | null;
   memberIds: string[];
+  votedMemberIds: string[];
   isFavorite: boolean;
   genres: string[];
   categories: string[];
@@ -48,9 +50,12 @@ export interface SteamSearchCandidate {
 
 export type SortOption =
   | "newest"
+  | "popular"
   | "price_asc"
   | "price_desc"
   | "discount_desc";
+
+export type VoteFilterOption = "all" | "mine" | "popular";
 
 export type OsFilterOption = "all" | "mac" | "windows_only";
 

@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import {
-  Star,
+  Heart,
   Percent,
   ArrowUpDown,
   ChevronDown,
@@ -16,7 +16,12 @@ import {
   RefreshCw,
   RotateCcw,
 } from "lucide-react";
-import type { ActiveTab, MemberProfile, SortOption } from "@/types/game";
+import type {
+  ActiveTab,
+  MemberProfile,
+  SortOption,
+  VoteFilterOption,
+} from "@/types/game";
 import { MemberAvatar } from "./MemberAvatar";
 import { AppleLogoIcon } from "./PlatformIcons";
 
@@ -29,14 +34,20 @@ const PLAYER_FILTER_CHOICES: Array<{ value: 2 | 3 | 4; label: string }> = [
   { value: 4, label: "4人" },
 ];
 
+const VOTE_FILTER_CHOICES: Array<{ value: VoteFilterOption; label: string }> = [
+  { value: "all", label: "すべて" },
+  { value: "mine", label: "自分の♡" },
+  { value: "popular", label: "2人以上♡" },
+];
+
 interface FilterBarProps {
   activeTab: ActiveTab;
   onTabChange: (tab: ActiveTab) => void;
   wishlistCount: number;
   playedCount: number;
   discoverCount: number | null;
-  onlyFavorite: boolean;
-  onToggleFavorite: () => void;
+  voteFilter: VoteFilterOption;
+  onChangeVoteFilter: (value: VoteFilterOption) => void;
   onlyDiscount: boolean;
   onToggleDiscount: () => void;
   sortBy: SortOption;
@@ -66,8 +77,8 @@ export function FilterBar({
   wishlistCount,
   playedCount,
   discoverCount,
-  onlyFavorite,
-  onToggleFavorite,
+  voteFilter,
+  onChangeVoteFilter,
   onlyDiscount,
   onToggleDiscount,
   sortBy,
@@ -90,6 +101,16 @@ export function FilterBar({
   isResettingDismissed,
 }: FilterBarProps) {
   const [isFilterPanelOpen, setIsFilterPanelOpen] = useState(false);
+
+  const handleCycleVoteFilter = () => {
+    if (voteFilter === "all") {
+      onChangeVoteFilter("mine");
+    } else if (voteFilter === "mine") {
+      onChangeVoteFilter("popular");
+    } else {
+      onChangeVoteFilter("all");
+    }
+  };
 
   const isMemberFiltering = activeFilterMemberIds.length > 0;
 
@@ -249,26 +270,47 @@ export function FilterBar({
         ) : (
           /* 既存 やりたい / プレイ済み 用フィルター & ソートコントロール（常に1行） */
           <div className="flex flex-nowrap items-center gap-1.5 sm:gap-2">
-            {/* お気に入りトグル */}
-            <button
-              type="button"
-              onClick={onToggleFavorite}
-              aria-pressed={onlyFavorite}
-              aria-label="お気に入りで絞り込み"
-              title="お気に入り"
-              className={`inline-flex h-9 w-9 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full border text-xs font-medium transition active:scale-[0.98] sm:w-auto sm:px-3.5 ${
-                onlyFavorite
-                  ? "border-[#F4C46D] bg-[#FFF9EC] text-[#9A6712] shadow-2xs"
-                  : "border-[#DCE8F6] bg-white text-[#5B7896] hover:border-[#A8CCF5] hover:text-[#2B4865]"
-              }`}
-            >
-              <Star
-                className={`h-4 w-4 sm:h-3.5 sm:w-3.5 ${
-                  onlyFavorite ? "fill-amber-400 text-amber-400" : ""
+            {/* やりたい投票フィルター（「やりたい」タブのみ：押すたびに すべて → 自分の♡ → 2人以上♡） */}
+            {activeTab === "wishlist" && (
+              <button
+                type="button"
+                onClick={handleCycleVoteFilter}
+                aria-pressed={voteFilter !== "all"}
+                aria-label="やりたい投票で絞り込み"
+                title={
+                  voteFilter === "all"
+                    ? "クリックで「自分の♡」→「2人以上♡」に切り替え"
+                    : voteFilter === "mine"
+                    ? "自分がやりたいゲームを表示中（もう一度押すと2人以上♡）"
+                    : "2人以上がやりたいゲームを表示中（もう一度押すと解除）"
+                }
+                className={`inline-flex h-9 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 text-xs font-medium transition active:scale-[0.98] sm:px-3.5 ${
+                  voteFilter === "mine"
+                    ? "border-rose-300 bg-rose-50 text-rose-600 shadow-2xs"
+                    : voteFilter === "popular"
+                    ? "border-orange-300 bg-orange-50 text-orange-600 shadow-2xs"
+                    : "border-[#DCE8F6] bg-white text-[#5B7896] hover:border-[#A8CCF5] hover:text-[#2B4865]"
                 }`}
-              />
-              <span className="hidden sm:inline">お気に入り</span>
-            </button>
+              >
+                <Heart
+                  className={`h-4 w-4 sm:h-3.5 sm:w-3.5 ${
+                    voteFilter === "mine"
+                      ? "fill-rose-500 text-rose-500"
+                      : voteFilter === "popular"
+                      ? "fill-orange-500 text-orange-500"
+                      : ""
+                  }`}
+                />
+                <span className="hidden sm:inline">
+                  {voteFilter === "popular" ? "2人以上が♡" : "自分がやりたい"}
+                </span>
+                {voteFilter !== "all" && (
+                  <span className="text-[11px] font-bold sm:hidden">
+                    {voteFilter === "popular" ? "2+" : "自分"}
+                  </span>
+                )}
+              </button>
+            )}
 
             {/* 割引中のみトグル */}
             <button
@@ -317,6 +359,9 @@ export function FilterBar({
                 className="h-9 max-w-full rounded-full border border-[#DCE8F6] bg-white pl-7 pr-2.5 text-xs font-medium text-[#2B4865] transition hover:border-[#A8CCF5] focus:border-[#7CB9F7] focus:outline-none focus:ring-2 focus:ring-[#7CB9F7]/25 sm:pl-8 sm:pr-3.5"
               >
                 <option value="newest">追加日新しい順</option>
+                {activeTab === "wishlist" && (
+                  <option value="popular">人気順（♡が多い順）</option>
+                )}
                 <option value="price_asc">価格が安い順</option>
                 <option value="price_desc">価格が高い順</option>
                 <option value="discount_desc">割引率が高い順</option>
@@ -359,6 +404,34 @@ export function FilterBar({
 
           {/* プレイ人数3択 + Mac対応トグル + 発売前トグル */}
           <div className="flex flex-wrap items-center gap-2">
+            {activeTab === "wishlist" && (
+              <div
+                className="inline-flex h-8 items-center gap-0.5 rounded-full border border-[#DCE8F6] bg-[#FAFDFE] p-0.5"
+                role="group"
+                aria-label="やりたい投票で絞り込み"
+              >
+                <Heart className="ml-2 mr-1 h-3.5 w-3.5 text-rose-400" />
+                {VOTE_FILTER_CHOICES.map((choice) => {
+                  const active = voteFilter === choice.value;
+                  return (
+                    <button
+                      key={choice.value}
+                      type="button"
+                      onClick={() => onChangeVoteFilter(choice.value)}
+                      aria-pressed={active}
+                      className={`whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-medium transition ${
+                        active
+                          ? "bg-rose-500 text-white shadow-2xs"
+                          : "text-[#5B7896] hover:text-[#2B4865]"
+                      }`}
+                    >
+                      {choice.label}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
             <div
               className="inline-flex h-8 items-center gap-0.5 rounded-full border border-[#DCE8F6] bg-[#FAFDFE] p-0.5"
               role="group"

@@ -31,6 +31,8 @@ interface CreateGameBody {
   playerCount?: string;
   maxPlayers?: number | null;
   memberIds?: string[];
+  votedByMemberId?: string;
+  votedMemberIds?: string[];
 }
 
 export async function POST(request: NextRequest) {
@@ -114,6 +116,22 @@ export async function POST(request: NextRequest) {
       ? body.memberIds.filter((id) => ALL_MEMBER_IDS.includes(id))
       : [...ALL_MEMBER_IDS];
 
+    // 「やりたい」登録時、現在のメンバーIDを自動投票に反映
+    let votedMemberIds: string[] = [];
+    if (status === "wishlist") {
+      if (Array.isArray(body.votedMemberIds)) {
+        const validSet = new Set(
+          body.votedMemberIds.filter((id) => ALL_MEMBER_IDS.includes(id))
+        );
+        votedMemberIds = ALL_MEMBER_IDS.filter((id) => validSet.has(id));
+      } else if (
+        typeof body.votedByMemberId === "string" &&
+        ALL_MEMBER_IDS.includes(body.votedByMemberId)
+      ) {
+        votedMemberIds = [body.votedByMemberId];
+      }
+    }
+
     const [inserted] = await db
       .insert(games)
       .values({
@@ -126,7 +144,8 @@ export async function POST(request: NextRequest) {
         playerCount,
         maxPlayers,
         memberIds,
-        isFavorite: false,
+        votedMemberIds,
+        isFavorite: votedMemberIds.length > 0,
         genres: details.genres,
         categories: details.categories,
         isFree: details.isFree,

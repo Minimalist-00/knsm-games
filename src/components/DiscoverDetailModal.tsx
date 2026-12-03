@@ -14,7 +14,7 @@ import {
   Clock,
   ChevronDown,
   ChevronUp,
-  Star,
+  Heart,
   CheckCircle2,
   Pencil,
   Calendar,
@@ -26,6 +26,7 @@ import {
   type RecommendationItem,
   type SteamPreviewData,
 } from "@/types/game";
+import { getMemberColor } from "@/lib/members";
 import { HlsVideoPlayer } from "./HlsVideoPlayer";
 
 export type DetailModalTarget =
@@ -34,10 +35,11 @@ export type DetailModalTarget =
 
 interface DiscoverDetailModalProps {
   target: DetailModalTarget | null;
+  currentMemberId?: string | null;
   onClose: () => void;
   onAddToWishlist: (item: RecommendationItem) => Promise<void> | void;
   onDismiss: (item: RecommendationItem) => Promise<void>;
-  onToggleFavorite?: (game: GameItem) => void;
+  onToggleVote?: (game: GameItem) => void;
   onToggleStatus?: (game: GameItem) => Promise<void> | void;
   onEditGame?: (game: GameItem) => void;
 }
@@ -48,10 +50,11 @@ type MediaSelection =
 
 export function DiscoverDetailModal({
   target,
+  currentMemberId = null,
   onClose,
   onAddToWishlist,
   onDismiss,
-  onToggleFavorite,
+  onToggleVote,
   onToggleStatus,
   onEditGame,
 }: DiscoverDetailModalProps) {
@@ -294,29 +297,46 @@ export function DiscoverDetailModal({
           </div>
 
           <div className="flex shrink-0 items-center gap-1.5">
-            {wishlistGame && onToggleFavorite && (
-              <button
-                type="button"
-                onClick={() => onToggleFavorite(wishlistGame)}
-                aria-label={
-                  wishlistGame.isFavorite
-                    ? `${wishlistGame.title}のお気に入りを解除`
-                    : `${wishlistGame.title}をお気に入りに追加`
-                }
-                aria-pressed={wishlistGame.isFavorite}
-                className={`flex h-8 w-8 items-center justify-center rounded-full border transition active:scale-90 ${
-                  wishlistGame.isFavorite
-                    ? "border-[#F4C46D] bg-[#FFF9EC] text-amber-400"
-                    : "border-[#DCE8F6] bg-white text-[#8BA4BF] hover:text-amber-400"
-                }`}
-              >
-                <Star
-                  className={`h-4 w-4 ${
-                    wishlistGame.isFavorite ? "fill-amber-400" : ""
+            {wishlistGame && onToggleVote && (() => {
+              const isVotedByMe = Boolean(
+                currentMemberId &&
+                  (wishlistGame.votedMemberIds ?? []).includes(currentMemberId)
+              );
+              const myColor = currentMemberId
+                ? getMemberColor(currentMemberId)
+                : "#F43F5E";
+              return (
+                <button
+                  type="button"
+                  onClick={() => onToggleVote(wishlistGame)}
+                  aria-label={
+                    isVotedByMe
+                      ? `${wishlistGame.title}のやりたい投票を取り消す`
+                      : `${wishlistGame.title}にやりたい投票する`
+                  }
+                  aria-pressed={isVotedByMe}
+                  className={`flex h-8 w-8 items-center justify-center rounded-full border transition active:scale-90 ${
+                    isVotedByMe
+                      ? "bg-white shadow-2xs"
+                      : "border-[#DCE8F6] bg-white text-[#8BA4BF] hover:text-rose-400"
                   }`}
-                />
-              </button>
-            )}
+                  style={
+                    isVotedByMe
+                      ? { borderColor: myColor, color: myColor }
+                      : undefined
+                  }
+                >
+                  <Heart
+                    className="h-4 w-4"
+                    style={
+                      isVotedByMe
+                        ? { fill: myColor, color: myColor }
+                        : undefined
+                    }
+                  />
+                </button>
+              );
+            })()}
 
             <button
               type="button"

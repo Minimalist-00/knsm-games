@@ -1,6 +1,7 @@
 export interface MemberConfig {
   id: string;
   name: string;
+  color: string;
   steamId64: string;
   vanityId?: string;
 }
@@ -8,6 +9,7 @@ export interface MemberConfig {
 export interface MemberProfile {
   id: string;
   name: string;
+  color: string;
   steamId64: string;
   avatarUrl: string | null;
   profileUrl: string;
@@ -16,32 +18,47 @@ export interface MemberProfile {
 
 /**
  * KNSM メンバー定義（K → N → S → M の順で一元管理）
+ * ※ id は既存DBの member_ids との互換性を維持（けい: member_1, のりすけ: member_3, せろり: member_2, まつしろ: member_4）
  */
 export const MEMBERS: MemberConfig[] = [
   {
     id: "member_1",
     name: "けい",
+    color: "#3B82F6", // 青
     steamId64: "76561198244561056",
     vanityId: "kei010101",
   },
   {
     id: "member_3",
     name: "のりすけ",
+    color: "#F97316", // オレンジ
     steamId64: "76561199023367729",
   },
   {
     id: "member_2",
     name: "せろり",
+    color: "#22C55E", // 緑
     steamId64: "76561199181735276",
   },
   {
     id: "member_4",
     name: "まつしろ",
+    color: "#EF4444", // 赤
     steamId64: "76561198181251043",
   },
 ];
 
 export const ALL_MEMBER_IDS = MEMBERS.map((m) => m.id);
+
+export const MEMBER_COLOR_MAP: Record<string, string> = Object.fromEntries(
+  MEMBERS.map((m) => [m.id, m.color])
+);
+
+export function getMemberColor(memberId: string): string {
+  return MEMBER_COLOR_MAP[memberId] ?? "#3B82F6";
+}
+
+export const CURRENT_MEMBER_STORAGE_KEY = "knsm_current_member_id";
 
 /**
  * Steam 関連 URL / API エンドポイントの一元ビルダー
@@ -121,6 +138,7 @@ async function fetchSingleMember(member: MemberConfig): Promise<MemberProfile> {
         return {
           id: member.id,
           name: member.name,
+          color: member.color,
           steamId64: member.steamId64,
           avatarUrl,
           profileUrl,
@@ -147,6 +165,7 @@ async function fetchSingleMember(member: MemberConfig): Promise<MemberProfile> {
         return {
           id: member.id,
           name: member.name,
+          color: member.color,
           steamId64: member.steamId64,
           avatarUrl: ogImage,
           profileUrl,
@@ -162,6 +181,7 @@ async function fetchSingleMember(member: MemberConfig): Promise<MemberProfile> {
   return {
     id: member.id,
     name: member.name,
+    color: member.color,
     steamId64: member.steamId64,
     avatarUrl: null,
     profileUrl,

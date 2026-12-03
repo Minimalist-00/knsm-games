@@ -10,6 +10,7 @@ import type {
   RecommendationItem,
   SortOption,
   ToastMessage,
+  VoteFilterOption,
 } from "@/types/game";
 import { QuickAddBar } from "./QuickAddBar";
 import {
@@ -25,9 +26,10 @@ import {
 } from "./DiscoverDetailModal";
 import { AddFromDiscoverModal } from "./AddFromDiscoverModal";
 import { EditGameModal, DeleteConfirmModal } from "./EditGameModal";
+import { MemberSelectModal } from "./MemberSelectModal";
 import { FullPageSkeleton, CardGridSkeleton } from "./SkeletonLoader";
 import { ToastContainer } from "./ToastContainer";
-import { ALL_MEMBER_IDS } from "@/lib/members";
+import { ALL_MEMBER_IDS, CURRENT_MEMBER_STORAGE_KEY } from "@/lib/members";
 
 const DISCOVER_PAGE_SIZE = 24;
 const DISCOVER_GRID_CLASS =
@@ -55,8 +57,10 @@ export function GamesApp() {
   const [isTabSwitching, setIsTabSwitching] = useState(false);
 
   const [activeTab, setActiveTab] = useState<ActiveTab>("wishlist");
-  const [onlyFavorite, setOnlyFavorite] = useState(false);
+  const [voteFilter, setVoteFilter] = useState<VoteFilterOption>("all");
   const [onlyDiscount, setOnlyDiscount] = useState(false);
+  const [currentMemberId, setCurrentMemberId] = useState<string | null>(null);
+  const [isMemberModalOpen, setIsMemberModalOpen] = useState(false);
   const [activeFilterMemberIds, setActiveFilterMemberIds] = useState<string[]>(
     []
   );
@@ -191,6 +195,31 @@ export function GamesApp() {
     void fetchInitialData();
   }, [fetchInitialData]);
 
+  // 初回アクセス時: localStorage にメンバーIDがなければ「あなたは誰？」モーダルを表示
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem(CURRENT_MEMBER_STORAGE_KEY);
+      if (saved && ALL_MEMBER_IDS.includes(saved)) {
+        setCurrentMemberId(saved);
+      } else {
+        setIsMemberModalOpen(true);
+      }
+    } catch {
+      setIsMemberModalOpen(true);
+    }
+  }, []);
+
+  const handleSelectMember = useCallback((memberId: string) => {
+    if (!ALL_MEMBER_IDS.includes(memberId)) return;
+    try {
+      window.localStorage.setItem(CURRENT_MEMBER_STORAGE_KEY, memberId);
+    } catch {
+      // ignore storage errors
+    }
+    setCurrentMemberId(memberId);
+    setIsMemberModalOpen(false);
+  }, []);
+
   useEffect(() => {
     if (
       activeTab !== "discover" ||
@@ -235,6 +264,8 @@ export function GamesApp() {
     setActiveTab(nextTab);
     if (nextTab === "played") {
       setShowComingSoon(false);
+      setVoteFilter("all");
+      setSortBy((prev) => (prev === "popular" ? "newest" : prev));
     }
     if (nextTab === "discover" && !hasLoadedDiscover && !isDiscoverLoading) {
       void fetchRecommendationsPage({
@@ -292,6 +323,7 @@ export function GamesApp() {
           status: "wishlist",
           memo,
           memberIds,
+          votedByMemberId: currentMemberId ?? undefined,
         }),
       });
 
@@ -415,19 +447,40 @@ export function GamesApp() {
     }
   };
 
-  const handleToggleFavorite = async (game: GameItem) => {
-    const nextValue = !game.isFavorite;
+  const handleToggleVote = async (game: GameItem) => {
+    if (!currentMemberId) {
+      setIsMemberModalOpen(true);
+      return;
+    }
+
+    const prevVotedIds = game.votedMemberIds ?? [];
+    const currentSet = new Set(prevVotedIds);
+    if (currentSet.has(currentMemberId)) {
+      currentSet.delete(currentMemberId);
+    } else {
+      currentSet.add(currentMemberId);
+    }
+    const nextVotedIds = ALL_MEMBER_IDS.filter((id) => currentSet.has(id));
+
     setGames((prev) =>
-      prev.map((g) => (g.id === game.id ? { ...g, isFavorite: nextValue } : g))
+      prev.map((g) =>
+        g.id === game.id
+          ? {
+              ...g,
+              votedMemberIds: nextVotedIds,
+              isFavorite: nextVotedIds.length > 0,
+            }
+          : g
+      )
     );
 
     try {
-      const res = await fetch(`/api/games/${game.id}`, {
-        method: "PATCH",
+      const res = await fetch(`/api/games/${game.id}/vote`, {
+        method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ isFavorite: nextValue }),
+        body: JSON.stringify({ memberId: currentMemberId }),
       });
-      if (!res.ok) throw new Error("Update failed");
+      if (!res.ok) throw new Error("Vote update failed");
       const data = (await res.json()) as { game: GameItem };
       setGames((prev) =>
         prev.map((g) => (g.id === game.id ? data.game : g))
@@ -435,10 +488,16 @@ export function GamesApp() {
     } catch {
       setGames((prev) =>
         prev.map((g) =>
-          g.id === game.id ? { ...g, isFavorite: game.isFavorite } : g
+          g.id === game.id
+            ? {
+                ...g,
+                votedMemberIds: prevVotedIds,
+                isFavorite: game.isFavorite,
+              }
+            : g
         )
       );
-      notify("error", "お気に入りの更新に失敗しました");
+      notify("error", "投票の更新に失敗しました");
     }
   };
 
@@ -547,7 +606,15 @@ export function GamesApp() {
 
   const filteredGames = useMemo(() => {
     const result = tabGames.filter((g) => {
-      if (onlyFavorite && !g.isFavorite) return false;
+      if (voteFilter === "mine") {
+        if (!currentMemberId || !(g.votedMemberIds ?? []).includes(currentMemberId)) {
+          return false;
+        }
+      } else if (voteFilter === "popular") {
+        if ((g.votedMemberIds ?? []).length < 2) {
+          return false;
+        }
+      }
       if (onlyDiscount && (g.comingSoon || g.discountPercent <= 0)) return false;
       const isMemberFiltering = activeFilterMemberIds.length > 0;
       if (isMemberFiltering) {
@@ -589,6 +656,14 @@ export function GamesApp() {
       }
 
       switch (sortBy) {
+        case "popular": {
+          const va = (a.votedMemberIds ?? []).length;
+          const vb = (b.votedMemberIds ?? []).length;
+          if (vb !== va) return vb - va;
+          return (
+            new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+          );
+        }
         case "price_asc": {
           const pa = getComparablePrice(a, Number.MAX_SAFE_INTEGER);
           const pb = getComparablePrice(b, Number.MAX_SAFE_INTEGER);
@@ -613,7 +688,8 @@ export function GamesApp() {
     });
   }, [
     tabGames,
-    onlyFavorite,
+    voteFilter,
+    currentMemberId,
     onlyDiscount,
     activeFilterMemberIds,
     minPlayersFilter,
@@ -624,7 +700,7 @@ export function GamesApp() {
   const isMemberFiltering = activeFilterMemberIds.length > 0;
 
   const hasActiveFilters =
-    onlyFavorite ||
+    voteFilter !== "all" ||
     onlyDiscount ||
     isMemberFiltering ||
     minPlayersFilter !== null ||
@@ -636,6 +712,8 @@ export function GamesApp() {
       <QuickAddBar
         activeTab={activeTab}
         members={members}
+        currentMemberId={currentMemberId}
+        onOpenMemberSelect={() => setIsMemberModalOpen(true)}
         onGameAdded={handleGameAdded}
         onNotify={notify}
       />
@@ -652,8 +730,8 @@ export function GamesApp() {
               wishlistCount={wishlistCount}
               playedCount={playedCount}
               discoverCount={hasLoadedDiscover ? discoverTotalCount : null}
-              onlyFavorite={onlyFavorite}
-              onToggleFavorite={() => setOnlyFavorite((v) => !v)}
+              voteFilter={voteFilter}
+              onChangeVoteFilter={setVoteFilter}
               onlyDiscount={onlyDiscount}
               onToggleDiscount={() => setOnlyDiscount((v) => !v)}
               sortBy={sortBy}
@@ -751,7 +829,7 @@ export function GamesApp() {
                   <button
                     type="button"
                     onClick={() => {
-                      setOnlyFavorite(false);
+                      setVoteFilter("all");
                       setOnlyDiscount(false);
                       setActiveFilterMemberIds([]);
                       setMinPlayersFilter(null);
@@ -771,7 +849,8 @@ export function GamesApp() {
                     key={game.id}
                     game={game}
                     members={members}
-                    onToggleFavorite={handleToggleFavorite}
+                    currentMemberId={currentMemberId}
+                    onToggleVote={handleToggleVote}
                     onToggleStatus={handleToggleStatus}
                     onEdit={setEditingGame}
                     onDelete={setDeletingGame}
@@ -807,13 +886,14 @@ export function GamesApp() {
           }
           return null;
         })()}
+        currentMemberId={currentMemberId}
         onClose={() => {
           setSelectedDiscoverItem(null);
           setPreviewWishlistGameId(null);
         }}
         onAddToWishlist={handleRequestAddFromDiscover}
         onDismiss={handleDismissDiscover}
-        onToggleFavorite={handleToggleFavorite}
+        onToggleVote={handleToggleVote}
         onToggleStatus={handleToggleStatus}
         onEditGame={setEditingGame}
       />
@@ -836,6 +916,15 @@ export function GamesApp() {
         game={deletingGame}
         onClose={() => setDeletingGame(null)}
         onConfirm={handleConfirmDelete}
+      />
+
+      <MemberSelectModal
+        isOpen={isMemberModalOpen}
+        members={members}
+        currentMemberId={currentMemberId}
+        canClose={currentMemberId !== null}
+        onSelect={handleSelectMember}
+        onClose={() => setIsMemberModalOpen(false)}
       />
 
       <ToastContainer toasts={toasts} onDismiss={dismissToast} />

@@ -18,12 +18,13 @@ import {
   type SteamSearchCandidate,
 } from "@/types/game";
 import { MemberAvatar } from "./MemberAvatar";
-
-const ALL_MEMBER_IDS = ["member_1", "member_2", "member_3", "member_4"];
+import { ALL_MEMBER_IDS, getMemberColor } from "@/lib/members";
 
 interface QuickAddBarProps {
   activeTab: ActiveTab;
   members: MemberProfile[];
+  currentMemberId: string | null;
+  onOpenMemberSelect: () => void;
   onGameAdded: (game: GameItem) => void;
   onNotify: (type: "success" | "error" | "info", message: string) => void;
 }
@@ -46,6 +47,8 @@ function extractAppIdClient(input: string): number | null {
 export function QuickAddBar({
   activeTab,
   members,
+  currentMemberId,
+  onOpenMemberSelect,
   onGameAdded,
   onNotify,
 }: QuickAddBarProps) {
@@ -178,18 +181,24 @@ export function QuickAddBar({
 
     setIsSubmitting(true);
     try {
+      const votedByMemberId =
+        targetStatus === "wishlist" && currentMemberId
+          ? currentMemberId
+          : undefined;
       const payload = selectedCandidate
         ? {
             steamAppId: selectedCandidate.appId,
             status: targetStatus,
             memo,
             memberIds: selectedMemberIds,
+            votedByMemberId,
           }
         : {
             input: query.trim(),
             status: targetStatus,
             memo,
             memberIds: selectedMemberIds,
+            votedByMemberId,
           };
 
       const res = await fetch("/api/games", {
@@ -230,11 +239,18 @@ export function QuickAddBar({
     }
   };
 
+  const currentMember = currentMemberId
+    ? members.find((m) => m.id === currentMemberId) ?? null
+    : null;
+  const currentMemberColor = currentMember
+    ? currentMember.color || getMemberColor(currentMember.id)
+    : undefined;
+
   return (
     <>
       {/* 固定トップヘッダー（不透明背景） */}
       <header className="sticky top-0 z-30 border-b border-[#E2ECF7] bg-white">
-        <div className="mx-auto flex h-13 max-w-7xl items-center px-4 sm:h-14 sm:px-6">
+        <div className="mx-auto flex h-13 max-w-7xl items-center justify-between px-4 sm:h-14 sm:px-6">
           <div className="flex items-center gap-2.5">
             <img
               src="/app-icon.png"
@@ -245,6 +261,51 @@ export function QuickAddBar({
               KNSM NextPlay
             </span>
           </div>
+
+          {/* 右上: 現在のメンバー切り替えボタン */}
+          <button
+            type="button"
+            onClick={onOpenMemberSelect}
+            aria-label={
+              currentMember
+                ? `現在: ${currentMember.name}（クリックしてメンバーを切り替え）`
+                : "メンバーを選択"
+            }
+            title={
+              currentMember
+                ? `${currentMember.name} として表示中（クリックで切り替え）`
+                : "メンバーを選択"
+            }
+            className="inline-flex items-center gap-2 rounded-full border border-[#E2ECF7] bg-[#FAFDFE] py-1 pl-1.5 pr-2.5 text-xs font-semibold text-[#2B4865] transition hover:border-[#B8D4F4] hover:bg-[#F2F7FE] active:scale-95 sm:pr-3"
+          >
+            {currentMember ? (
+              <>
+                <span
+                  className="inline-flex h-6 w-6 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#E5EFFB] text-[10px] font-bold text-[#3B5B7C] sm:h-7 sm:w-7"
+                  style={{
+                    boxShadow: `0 0 0 2px ${currentMemberColor}`,
+                  }}
+                >
+                  {currentMember.avatarUrl ? (
+                    <img
+                      src={currentMember.avatarUrl}
+                      alt={currentMember.name}
+                      className="h-full w-full object-cover"
+                    />
+                  ) : (
+                    <span>{currentMember.name.slice(0, 1)}</span>
+                  )}
+                </span>
+                <span className="max-w-[5rem] truncate text-xs font-bold text-[#2B4865]">
+                  {currentMember.name}
+                </span>
+              </>
+            ) : (
+              <span className="px-1.5 py-0.5 text-xs font-semibold text-[#5B7896]">
+                メンバー選択
+              </span>
+            )}
+          </button>
         </div>
       </header>
 

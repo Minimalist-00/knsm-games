@@ -2,7 +2,7 @@
 
 import { useState, useRef, useEffect } from "react";
 import {
-  Star,
+  Heart,
   ExternalLink,
   Users,
   Calendar,
@@ -14,14 +14,15 @@ import {
   MoreHorizontal,
 } from "lucide-react";
 import { formatJpy, type GameItem, type MemberProfile } from "@/types/game";
-import { ALL_MEMBER_IDS } from "@/lib/members";
+import { ALL_MEMBER_IDS, getMemberColor } from "@/lib/members";
 import { MemberAvatar } from "./MemberAvatar";
 import { PlatformIcons } from "./PlatformIcons";
 
 interface GameCardProps {
   game: GameItem;
   members: MemberProfile[];
-  onToggleFavorite: (game: GameItem) => void;
+  currentMemberId: string | null;
+  onToggleVote: (game: GameItem) => void;
   onToggleStatus: (game: GameItem) => void;
   onEdit: (game: GameItem) => void;
   onDelete: (game: GameItem) => void;
@@ -31,7 +32,8 @@ interface GameCardProps {
 export function GameCard({
   game,
   members,
-  onToggleFavorite,
+  currentMemberId,
+  onToggleVote,
   onToggleStatus,
   onEdit,
   onDelete,
@@ -82,6 +84,16 @@ export function GameCard({
   // 「やりたい」は 4人全員ON のとき非表示、1〜3人(例外)のみ表示。「プレイ済み」は全員ON含めて表示。
   const shouldShowMembers =
     activeMembers.length > 0 && (isPlayed || !isAllMembersActive);
+
+  // やりたい投票（♡）
+  const votedMemberIds = game.votedMemberIds ?? [];
+  const votedMembers = members
+    .filter((m) => votedMemberIds.includes(m.id))
+    .slice(0, 4);
+  const isVotedByMe = Boolean(
+    currentMemberId && votedMemberIds.includes(currentMemberId)
+  );
+  const myColor = currentMemberId ? getMemberColor(currentMemberId) : "#F43F5E";
 
   return (
     <article
@@ -148,28 +160,71 @@ export function GameCard({
           </div>
         )}
 
-        {/* 右上: お気に入りトグル */}
-        <button
-          type="button"
-          onClick={() => onToggleFavorite(game)}
-          aria-label={
-            game.isFavorite
-              ? `${game.title}のお気に入りを解除`
-              : `${game.title}をお気に入りに追加`
-          }
-          aria-pressed={game.isFavorite}
-          className={`absolute right-1.5 top-1.5 flex h-7 w-7 items-center justify-center rounded-full backdrop-blur-xs transition active:scale-90 sm:right-2.5 sm:top-2.5 sm:h-8 sm:w-8 ${
-            game.isFavorite
-              ? "bg-white/95 text-amber-400 shadow-xs"
-              : "bg-[#1E3550]/45 text-white/90 hover:bg-[#1E3550]/65"
-          }`}
-        >
-          <Star
-            className={`h-3.5 w-3.5 sm:h-4 sm:w-4 ${
-              game.isFavorite ? "fill-amber-400" : ""
+        {/* 右上: やりたい投票（♡）トグル（「やりたい」タブのみ表示） */}
+        {!isPlayed && (
+          <button
+            type="button"
+            onClick={() => onToggleVote(game)}
+            aria-label={
+              isVotedByMe
+                ? `${game.title}のやりたい投票を取り消す`
+                : `${game.title}にやりたい投票する`
+            }
+            aria-pressed={isVotedByMe}
+            className={`absolute right-1.5 top-1.5 flex h-7 w-7 items-center justify-center rounded-full backdrop-blur-xs transition active:scale-90 sm:right-2.5 sm:top-2.5 sm:h-8 sm:w-8 ${
+              isVotedByMe
+                ? "bg-white/95 shadow-xs"
+                : "bg-[#1E3550]/45 text-white/90 hover:bg-[#1E3550]/65"
             }`}
-          />
-        </button>
+            style={isVotedByMe ? { color: myColor } : undefined}
+          >
+            <Heart
+              className="h-3.5 w-3.5 sm:h-4 sm:w-4"
+              style={
+                isVotedByMe
+                  ? { fill: myColor, color: myColor }
+                  : undefined
+              }
+            />
+          </button>
+        )}
+
+        {/* 左下: 投票メンバーアバターピル（「やりたい」タブかつ1人以上投票時のみ表示） */}
+        {!isPlayed && votedMembers.length > 0 && (
+          <div
+            data-testid={`card-votes-${game.steamAppId}`}
+            className="pointer-events-none absolute bottom-1.5 left-1.5 flex items-center gap-1.5 rounded-full bg-black/55 px-2 py-1 backdrop-blur-sm sm:bottom-2 sm:left-2"
+            aria-label={`やりたい投票: ${votedMembers.map((m) => m.name).join("・")}`}
+          >
+            <Heart className="h-3 w-3 shrink-0 fill-rose-400 text-rose-400" />
+            <div className="flex items-center -space-x-1.5">
+              {votedMembers.map((member) => {
+                const memberColor = member.color || getMemberColor(member.id);
+                return (
+                  <span
+                    key={member.id}
+                    title={member.name}
+                    className="relative inline-flex h-5 w-5 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#E5EFFB] text-[9px] font-bold text-[#3B5B7C] sm:h-6 sm:w-6"
+                    style={{
+                      boxShadow: `0 0 0 2px ${memberColor}`,
+                    }}
+                  >
+                    {member.avatarUrl ? (
+                      <img
+                        src={member.avatarUrl}
+                        alt={member.name}
+                        loading="lazy"
+                        className="h-full w-full object-cover"
+                      />
+                    ) : (
+                      <span>{member.name.slice(0, 1)}</span>
+                    )}
+                  </span>
+                );
+              })}
+            </div>
+          </div>
+        )}
       </div>
 
       {/* 中段 & 下段 */}
