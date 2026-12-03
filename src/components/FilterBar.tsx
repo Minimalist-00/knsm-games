@@ -45,7 +45,6 @@ interface FilterBarProps {
   onTabChange: (tab: ActiveTab) => void;
   wishlistCount: number;
   playedCount: number;
-  discoverCount: number | null;
   voteFilter: VoteFilterOption;
   onChangeVoteFilter: (value: VoteFilterOption) => void;
   onlyDiscount: boolean;
@@ -75,7 +74,6 @@ export function FilterBar({
   onTabChange,
   wishlistCount,
   playedCount,
-  discoverCount,
   voteFilter,
   onChangeVoteFilter,
   onlyDiscount,
@@ -189,17 +187,6 @@ export function FilterBar({
           >
             <Sparkles className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
             <span>おすすめ</span>
-            {discoverCount !== null && (
-              <span
-                className={`ml-0.5 rounded-full px-1.5 py-0.5 text-[11px] sm:text-xs ${
-                  activeTab === "discover"
-                    ? "bg-white/25 text-white"
-                    : "bg-[#EFF5FC] text-[#5B7896]"
-                }`}
-              >
-                {discoverCount}
-              </span>
-            )}
           </button>
         </div>
 

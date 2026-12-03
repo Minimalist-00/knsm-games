@@ -76,7 +76,6 @@ export function GamesApp() {
   const [recommendations, setRecommendations] = useState<RecommendationItem[]>(
     []
   );
-  const [discoverTotalCount, setDiscoverTotalCount] = useState(0);
   const [discoverHasMore, setDiscoverHasMore] = useState(false);
   const [discoverNextOffset, setDiscoverNextOffset] = useState(0);
   const [hasLoadedDiscover, setHasLoadedDiscover] = useState(false);
@@ -176,7 +175,6 @@ export function GamesApp() {
           setRecommendations(items);
         }
 
-        setDiscoverTotalCount(data.totalCount ?? items.length);
         setDiscoverHasMore(Boolean(data.hasMore));
         setDiscoverNextOffset(data.nextOffset ?? options.offset + items.length);
         setHasLoadedDiscover(true);
@@ -297,7 +295,6 @@ export function GamesApp() {
     setRecommendations((prev) => {
       const exists = prev.some((r) => r.steamAppId === newGame.steamAppId);
       if (exists) {
-        setDiscoverTotalCount((c) => Math.max(0, c - 1));
         setDiscoverNextOffset((o) => Math.max(0, o - 1));
       }
       return prev.filter((r) => r.steamAppId !== newGame.steamAppId);
@@ -334,7 +331,6 @@ export function GamesApp() {
         setRecommendations((prev) =>
           prev.filter((r) => r.steamAppId !== item.steamAppId)
         );
-        setDiscoverTotalCount((c) => Math.max(0, c - 1));
         setDiscoverNextOffset((o) => Math.max(0, o - 1));
         notify("info", `「${item.title}」はすでにリストに登録されています`);
         return;
@@ -350,7 +346,6 @@ export function GamesApp() {
       setRecommendations((prev) =>
         prev.filter((r) => r.steamAppId !== item.steamAppId)
       );
-      setDiscoverTotalCount((c) => Math.max(0, c - 1));
       setDiscoverNextOffset((o) => Math.max(0, o - 1));
       notify("success", `「${item.title}」をやりたいに追加しました`);
     } catch (err) {
@@ -364,12 +359,10 @@ export function GamesApp() {
 
   const handleDismissDiscover = async (item: RecommendationItem) => {
     const prevList = recommendations;
-    const prevTotal = discoverTotalCount;
     const prevOffset = discoverNextOffset;
     setRecommendations((prev) =>
       prev.filter((r) => r.steamAppId !== item.steamAppId)
     );
-    setDiscoverTotalCount((c) => Math.max(0, c - 1));
     setDiscoverNextOffset((o) => Math.max(0, o - 1));
 
     try {
@@ -382,7 +375,6 @@ export function GamesApp() {
       notify("info", `「${item.title}」を非表示にしました`);
     } catch {
       setRecommendations(prevList);
-      setDiscoverTotalCount(prevTotal);
       setDiscoverNextOffset(prevOffset);
       notify("error", "非表示の保存に失敗しました");
     }
@@ -407,7 +399,6 @@ export function GamesApp() {
       };
       const items = data.recommendations ?? [];
       setRecommendations(items);
-      setDiscoverTotalCount(data.totalCount ?? items.length);
       setDiscoverHasMore(Boolean(data.hasMore));
       setDiscoverNextOffset(data.nextOffset ?? items.length);
       setHasLoadedDiscover(true);
@@ -440,7 +431,6 @@ export function GamesApp() {
       };
       const items = data.recommendations ?? [];
       setRecommendations(items);
-      setDiscoverTotalCount(data.totalCount ?? items.length);
       setDiscoverHasMore(Boolean(data.hasMore));
       setDiscoverNextOffset(data.nextOffset ?? items.length);
       setHasLoadedDiscover(true);
@@ -784,7 +774,6 @@ export function GamesApp() {
               onTabChange={handleTabChange}
               wishlistCount={wishlistCount}
               playedCount={playedCount}
-              discoverCount={hasLoadedDiscover ? discoverTotalCount : null}
               voteFilter={voteFilter}
               onChangeVoteFilter={setVoteFilter}
               onlyDiscount={onlyDiscount}
@@ -861,7 +850,7 @@ export function GamesApp() {
                     </div>
                   ) : (
                     <p className="py-3 text-center text-xs font-medium text-[#8BA4BF]">
-                      全 {discoverTotalCount} 件を表示しました
+                      すべて表示しました
                     </p>
                   )}
                 </div>
