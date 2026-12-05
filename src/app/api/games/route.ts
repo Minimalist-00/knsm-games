@@ -14,6 +14,7 @@ import {
   fetchSteamUserTags,
 } from "@/lib/steam-extended";
 import { ALL_MEMBER_IDS, MEMBERS } from "@/lib/members";
+import { findWishlistMatchedMemberIds } from "@/lib/steam-wishlist";
 import { calculateAverageTierSummary } from "@/lib/tier";
 import type { MemberTierInfo } from "@/types/game";
 
@@ -213,14 +214,27 @@ export async function POST(request: NextRequest) {
     const memberMemos: Record<string, string> =
       memo && memoAuthorId ? { [memoAuthorId]: memo } : {};
 
-    const [userTags, reviewInfo] = await Promise.all([
+    const [userTags, reviewInfo, wishlistMatchedMemberIds] = await Promise.all([
       fetchSteamUserTags(details.steamAppId).catch(() => [] as string[]),
       fetchSteamReviewSummary(details.steamAppId).catch(() => ({
         reviewSummary: null,
         reviewPercent: null,
         reviewCount: null,
       })),
+      status === "wishlist"
+        ? findWishlistMatchedMemberIds(details.steamAppId).catch(
+            () => [] as string[]
+          )
+        : Promise.resolve([] as string[]),
     ]);
+
+    if (status === "wishlist" && wishlistMatchedMemberIds.length > 0) {
+      const mergedVotes = new Set<string>([
+        ...votedMemberIds,
+        ...wishlistMatchedMemberIds,
+      ]);
+      votedMemberIds = ALL_MEMBER_IDS.filter((id) => mergedVotes.has(id));
+    }
 
     const [inserted] = await db
       .insert(games)
