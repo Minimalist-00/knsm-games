@@ -46,11 +46,15 @@ async function fetchMemberSteamPlaytime(
   steamId64: string,
   steamAppId: number
 ): Promise<FetchPlaytimeResult> {
+  const inputJson = JSON.stringify({
+    steamid: steamId64,
+    include_played_free_games: true,
+    include_free_sub: true,
+    appids_filter: [steamAppId],
+  });
   const url = `https://api.steampowered.com/IPlayerService/GetOwnedGames/v1/?key=${encodeURIComponent(
     apiKey
-  )}&steamid=${encodeURIComponent(
-    steamId64
-  )}&include_played_free_games=1&appids_filter[0]=${steamAppId}`;
+  )}&input_json=${encodeURIComponent(inputJson)}`;
 
   try {
     const res = await fetch(url, {
@@ -69,8 +73,7 @@ async function fetchMemberSteamPlaytime(
       return { ok: true, playtimeMinutes: null };
     }
 
-    const matched =
-      gamesList.find((g) => g?.appid === steamAppId) ?? gamesList[0];
+    const matched = gamesList.find((g) => g?.appid === steamAppId);
 
     if (
       matched &&
