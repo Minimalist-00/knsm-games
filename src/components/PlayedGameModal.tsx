@@ -20,7 +20,6 @@ import {
   Maximize2,
   MessageSquareText,
   Pencil,
-  RefreshCw,
   Trash2,
   Trophy,
   Upload,
@@ -220,7 +219,6 @@ export function PlayedGameModal({
   const [playtimesData, setPlaytimesData] =
     useState<GamePlaytimesResponse | null>(null);
   const [isLoadingPlaytimes, setIsLoadingPlaytimes] = useState(false);
-  const [isRefreshingPlaytimes, setIsRefreshingPlaytimes] = useState(false);
   const [playtimesError, setPlaytimesError] = useState<string | null>(null);
 
   // メンバー別Tier状態
@@ -242,7 +240,6 @@ export function PlayedGameModal({
     setIsUploading(false);
     setDeletingId(null);
     setIsSavingTier(false);
-    setIsRefreshingPlaytimes(false);
     setIsDragOver(false);
   }, [gameId]);
 
@@ -531,35 +528,6 @@ export function PlayedGameModal({
     },
     [game, deletingId, onNotify]
   );
-
-  const handleRefreshPlaytimes = useCallback(async () => {
-    if (!game || isRefreshingPlaytimes) return;
-    const targetGameId = game.id;
-    setIsRefreshingPlaytimes(true);
-    setPlaytimesError(null);
-
-    try {
-      const res = await fetch(`/api/games/${targetGameId}/playtimes?refresh=1`);
-      if (currentGameIdRef.current !== targetGameId) return;
-      if (!res.ok) throw new Error("プレイ時間の再取得に失敗しました");
-
-      const data = (await res.json()) as GamePlaytimesResponse;
-      if (currentGameIdRef.current !== targetGameId) return;
-
-      setPlaytimesData(data);
-      onNotify?.("info", "Steamプレイ時間を更新しました");
-    } catch (err) {
-      if (currentGameIdRef.current !== targetGameId) return;
-      const msg =
-        err instanceof Error ? err.message : "プレイ時間の再取得に失敗しました";
-      setPlaytimesError(msg);
-      onNotify?.("error", msg);
-    } finally {
-      if (currentGameIdRef.current === targetGameId) {
-        setIsRefreshingPlaytimes(false);
-      }
-    }
-  }, [game, isRefreshingPlaytimes, onNotify]);
 
   const handleSelectMyTier = useCallback(
     async (clickedTier: GameTier) => {
@@ -1269,30 +1237,11 @@ export function PlayedGameModal({
 
             {/* 4. みんなのSteamプレイ時間 */}
             <section className="space-y-3 rounded-2xl border border-[#DCE8F6] bg-[#FAFDFE] p-4">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <Clock className="h-4 w-4 text-[#5D9FE9]" />
-                  <h3 className="text-sm font-bold text-[#2B4865]">
-                    みんなのSteamプレイ時間
-                  </h3>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => void handleRefreshPlaytimes()}
-                  disabled={isLoadingPlaytimes || isRefreshingPlaytimes}
-                  aria-label="Steamプレイ時間を再取得"
-                  title="再取得"
-                  data-testid="refresh-playtimes-btn"
-                  className="inline-flex items-center gap-1 rounded-full border border-[#DCE8F6] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#3B5B7C] transition hover:border-[#8EC5FC] hover:bg-[#EFF5FE] disabled:opacity-60"
-                >
-                  <RefreshCw
-                    className={`h-3 w-3 ${
-                      isRefreshingPlaytimes ? "animate-spin" : ""
-                    }`}
-                  />
-                  <span>再取得</span>
-                </button>
+              <div className="flex items-center gap-2">
+                <Clock className="h-4 w-4 text-[#5D9FE9]" />
+                <h3 className="text-sm font-bold text-[#2B4865]">
+                  みんなのSteamプレイ時間
+                </h3>
               </div>
 
               {isLoadingPlaytimes ? (

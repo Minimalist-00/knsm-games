@@ -394,7 +394,7 @@ export function FilterBar({
               </div>
             )}
             <div className="flex flex-nowrap items-center gap-1.5 sm:gap-2">
-            {/* やりたい投票フィルター（「やりたい」タブのみ：押すたびに すべて → 自分の♡ → 2人以上♡） */}
+            {/* やりたい投票フィルター（「やりたい」タブのみ：PC/スマホ共通でコンパクト表記。押すたびに すべて → 自分の♡ → 2人以上♡） */}
             {activeTab === "wishlist" && (
               <button
                 type="button"
@@ -408,7 +408,9 @@ export function FilterBar({
                     ? "自分がやりたいゲームを表示中（もう一度押すと2人以上♡）"
                     : "2人以上がやりたいゲームを表示中（もう一度押すと解除）"
                 }
-                className={`inline-flex h-9 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 text-xs font-medium transition active:scale-[0.98] sm:px-3.5 ${
+                className={`inline-flex h-9 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full border text-xs font-medium transition active:scale-[0.98] ${
+                  voteFilter === "all" ? "w-9" : "px-2.5"
+                } ${
                   voteFilter === "mine"
                     ? "border-rose-300 bg-rose-50 text-rose-600 shadow-2xs"
                     : voteFilter === "popular"
@@ -417,7 +419,7 @@ export function FilterBar({
                 }`}
               >
                 <Heart
-                  className={`h-4 w-4 sm:h-3.5 sm:w-3.5 ${
+                  className={`h-4 w-4 ${
                     voteFilter === "mine"
                       ? "fill-rose-500 text-rose-500"
                       : voteFilter === "popular"
@@ -425,33 +427,31 @@ export function FilterBar({
                       : ""
                   }`}
                 />
-                <span className="hidden sm:inline">
-                  {voteFilter === "popular" ? "2人以上" : "自分がやりたい"}
-                </span>
                 {voteFilter !== "all" && (
-                  <span className="text-[11px] font-bold sm:hidden">
+                  <span className="text-[11px] font-bold">
                     {voteFilter === "popular" ? "2+" : "自分"}
                   </span>
                 )}
               </button>
             )}
 
-            {/* 割引中のみトグル */}
-            <button
-                  type="button"
-                  onClick={onToggleDiscount}
-                  aria-pressed={onlyDiscount}
-                  aria-label="割引中で絞り込み"
-                  title="割引中"
-                  className={`inline-flex h-9 w-9 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full border text-xs font-medium transition active:scale-[0.98] sm:w-auto sm:px-3.5 ${
-                    onlyDiscount
-                      ? "border-emerald-300 bg-emerald-50 text-emerald-700 shadow-2xs"
-                      : "border-[#DCE8F6] bg-white text-[#5B7896] hover:border-[#A8CCF5] hover:text-[#2B4865]"
-                  }`}
-                >
-                  <Percent className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
-                  <span className="hidden sm:inline">割引中</span>
-                </button>
+            {/* 割引中のみトグル（「やりたい」タブのみ：PC/スマホ共通で「%」アイコンのみ） */}
+            {activeTab === "wishlist" && (
+              <button
+                type="button"
+                onClick={onToggleDiscount}
+                aria-pressed={onlyDiscount}
+                aria-label="割引中で絞り込み"
+                title="割引中"
+                className={`inline-flex h-9 w-9 shrink-0 items-center justify-center whitespace-nowrap rounded-full border text-xs font-medium transition active:scale-[0.98] ${
+                  onlyDiscount
+                    ? "border-emerald-300 bg-emerald-50 text-emerald-700 shadow-2xs"
+                    : "border-[#DCE8F6] bg-white text-[#5B7896] hover:border-[#A8CCF5] hover:text-[#2B4865]"
+                }`}
+              >
+                <Percent className="h-4 w-4" />
+              </button>
+            )}
 
                 {/* 絞り込みパネル開閉ボタン（固定テキスト「絞り込み」＋適用数バッジ） */}
                 <button
@@ -497,7 +497,9 @@ export function FilterBar({
                   )}
                   <option value="price_asc">価格が安い順</option>
                   <option value="price_desc">価格が高い順</option>
-                  <option value="discount_desc">割引率が高い順</option>
+                  {activeTab === "wishlist" && (
+                    <option value="discount_desc">割引率が高い順</option>
+                  )}
                 </select>
               </div>
             </div>

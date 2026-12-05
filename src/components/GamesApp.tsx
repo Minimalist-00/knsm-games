@@ -955,16 +955,18 @@ export function GamesApp() {
 
   const filteredGames = useMemo(() => {
     const result = tabGames.filter((g) => {
-      if (voteFilter === "mine") {
-        if (!currentMemberId || !(g.votedMemberIds ?? []).includes(currentMemberId)) {
-          return false;
+      if (activeTab === "wishlist") {
+        if (voteFilter === "mine") {
+          if (!currentMemberId || !(g.votedMemberIds ?? []).includes(currentMemberId)) {
+            return false;
+          }
+        } else if (voteFilter === "popular") {
+          if ((g.votedMemberIds ?? []).length < 2) {
+            return false;
+          }
         }
-      } else if (voteFilter === "popular") {
-        if ((g.votedMemberIds ?? []).length < 2) {
-          return false;
-        }
+        if (onlyDiscount && (g.comingSoon || g.discountPercent <= 0)) return false;
       }
-      if (onlyDiscount && (g.comingSoon || g.discountPercent <= 0)) return false;
       const isMemberFiltering = activeFilterMemberIds.length > 0;
       if (isMemberFiltering) {
         const gameMemberSet = new Set(g.memberIds ?? ALL_MEMBER_IDS);
@@ -1062,8 +1064,7 @@ export function GamesApp() {
   const isMemberFiltering = activeFilterMemberIds.length > 0;
 
   const hasActiveFilters =
-    voteFilter !== "all" ||
-    onlyDiscount ||
+    (activeTab === "wishlist" && (voteFilter !== "all" || onlyDiscount)) ||
     isMemberFiltering ||
     minPlayersFilter !== null ||
     onlyMac ||
