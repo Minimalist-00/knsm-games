@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { eq, sql } from "drizzle-orm";
 import { getDb } from "@/db";
 import { recommendationCache } from "@/db/schema";
+import { fetchSteamReviewSummary } from "@/lib/steam-extended";
+import { sanitizeSteamAboutHtml } from "@/lib/sanitize-html";
 import type {
   SteamPreviewData,
   SteamPreviewMovie,
@@ -14,6 +16,7 @@ const STEAM_HEADERS = {
   "User-Agent": "KNSM-NextPlay/1.0",
 };
 
+const ONE_HOUR_SEC = 3600;
 const TWENTY_FOUR_HOURS_SEC = 86400;
 
 interface RawAppDetailsMovie {
@@ -52,23 +55,22 @@ interface RawAppDetailsResponse {
   };
 }
 
+interface RawSteamReviewEntry {
+  recommendationid?: string;
+  voted_up?: boolean;
+  votes_up?: number;
+  votes_funny?: number;
+  weighted_vote_score?: number | string;
+  timestamp_created?: number;
+  review?: string;
+  author?: {
+    playtime_forever?: number;
+  };
+}
+
 interface RawUserReviewsResponse {
   response?: {
-    query_summary?: {
-      review_score_desc?: string;
-      total_positive?: number;
-      total_reviews?: number;
-    };
-    reviews?: Array<{
-      recommendationid?: string;
-      voted_up?: boolean;
-      votes_up?: number;
-      timestamp_created?: number;
-      review?: string;
-      author?: {
-        playtime_forever?: number;
-      };
-    }>;
+    reviews?: RawSteamReviewEntry[];
   };
 }
 
@@ -97,6 +99,109 @@ function cleanSteamReviewBbCode(text: string): string {
     .replace(/\r\n/g, "\n")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
+}
+
+/**
+ * 日本語レビュー（review_type: 1 = 好評 / 2 = 不評）を全期間（day_range: 0）で取得し、
+ * 参考になった数・面白い数・weighted_vote_score を考慮した降順で上位 limit 件を抽出する。
+ */
+async function fetchJapaneseReviewsByType(
+  appId: number,
+  reviewType: "positive" | "negative",
+  fetchCount: number,
+  limit: number
+): Promise<SteamPreviewReview[]> {
+  const input = {
+    appid: appId,
+    languages: ["japanese"],
+    review_type: reviewType === "positive" ? 1 : 2, // 1 = positive, 2 = negative
+    purchase_type: 1, // 1 = all purchase types
+    day_range: 0, // 0 = all-time helpful reviews
+    num_per_page: fetchCount,
+  };
+
+  const url = `https://api.steampowered.com/IUserReviewsService/GetAppReviews/v1/?input_json=${encodeURIComponent(
+    JSON.stringify(input)
+  )}`;
+
+  try {
+    const res = await fetch(url, {
+      headers: STEAM_HEADERS,
+      next: { revalidate: ONE_HOUR_SEC },
+      signal: AbortSignal.timeout(10000),
+    });
+
+    if (!res.ok) return [];
+
+    const json = (await res.json()) as RawUserReviewsResponse;
+    const rawList = json.response?.reviews ?? [];
+    const expectedVotedUp = reviewType === "positive";
+
+    const seen = new Set<string>();
+    const normalized: SteamPreviewReview[] = [];
+
+    for (let idx = 0; idx < rawList.length; idx++) {
+      const r = rawList[idx];
+      if (!r || Boolean(r.voted_up) !== expectedVotedUp) continue;
+
+      const cleaned = cleanSteamReviewBbCode(r.review ?? "");
+      if (!cleaned) continue;
+
+      const recId = r.recommendationid ?? `${appId}-${reviewType}-${idx}`;
+      if (seen.has(recId)) continue;
+      seen.add(recId);
+
+      const playtimeMinutes =
+        typeof r.author?.playtime_forever === "number" &&
+        Number.isFinite(r.author.playtime_forever)
+          ? Math.max(0, Math.round(r.author.playtime_forever))
+          : 0;
+      const votesUp =
+        typeof r.votes_up === "number" && Number.isFinite(r.votes_up)
+          ? Math.max(0, Math.round(r.votes_up))
+          : 0;
+      const votesFunny =
+        typeof r.votes_funny === "number" && Number.isFinite(r.votes_funny)
+          ? Math.max(0, Math.round(r.votes_funny))
+          : 0;
+      const weightedVoteScore = Number.isFinite(Number(r.weighted_vote_score))
+        ? Number(r.weighted_vote_score)
+        : 0;
+
+      normalized.push({
+        recommendationId: recId,
+        votedUp: expectedVotedUp,
+        playtimeMinutes,
+        playtimeHours: Math.round((playtimeMinutes / 60) * 10) / 10,
+        votesUp,
+        votesFunny,
+        weightedVoteScore,
+        createdAt: r.timestamp_created ?? 0,
+        review: cleaned,
+      });
+    }
+
+    // 参考になった数・面白い数・weighted_vote_score を総合して降順ソート
+    normalized.sort((a, b) => {
+      const scoreA = a.votesUp + a.votesFunny * 0.5 + a.weightedVoteScore * 2;
+      const scoreB = b.votesUp + b.votesFunny * 0.5 + b.weightedVoteScore * 2;
+      if (scoreB !== scoreA) return scoreB - scoreA;
+      if (b.votesUp !== a.votesUp) return b.votesUp - a.votesUp;
+      if (b.votesFunny !== a.votesFunny) return b.votesFunny - a.votesFunny;
+      if (b.weightedVoteScore !== a.weightedVoteScore) {
+        return b.weightedVoteScore - a.weightedVoteScore;
+      }
+      return b.createdAt - a.createdAt;
+    });
+
+    return normalized.slice(0, limit);
+  } catch (err) {
+    console.warn(
+      `[GET /api/steam/preview] Japanese ${reviewType} reviews fetch failed:`,
+      err
+    );
+    return [];
+  }
 }
 
 async function resolveMatchScore(appId: number): Promise<number | null> {
@@ -164,24 +269,24 @@ export async function GET(
 
   try {
     const detailsUrl = `https://store.steampowered.com/api/appdetails?appids=${appId}&cc=jp&l=japanese`;
-    const reviewsInput = JSON.stringify({
-      appid: appId,
-      languages: ["japanese"],
-      num_per_page: 5,
-    });
-    const reviewsUrl = `https://api.steampowered.com/IUserReviewsService/GetAppReviews/v1/?input_json=${encodeURIComponent(
-      reviewsInput
-    )}`;
 
-    const [detailsRes, reviewsRes, matchScore] = await Promise.all([
+    const [
+      detailsRes,
+      globalReviewInfo,
+      positiveReviews,
+      negativeReviews,
+      matchScore,
+    ] = await Promise.all([
       fetch(detailsUrl, {
         headers: STEAM_HEADERS,
         next: { revalidate: TWENTY_FOUR_HOURS_SEC },
       }),
-      fetch(reviewsUrl, {
-        headers: STEAM_HEADERS,
-        next: { revalidate: TWENTY_FOUR_HOURS_SEC },
-      }).catch(() => null),
+      fetchSteamReviewSummary(appId).catch((err) => {
+        console.warn("[GET /api/steam/preview] global review summary failed:", err);
+        return null;
+      }),
+      fetchJapaneseReviewsByType(appId, "positive", 15, 5),
+      fetchJapaneseReviewsByType(appId, "negative", 10, 3),
       resolveMatchScore(appId),
     ]);
 
@@ -223,45 +328,36 @@ export async function GET(
       }))
       .filter((s) => Boolean(s.full));
 
-    let reviews: SteamPreviewReview[] = [];
-    let reviewSummary: SteamPreviewData["reviewSummary"] = null;
+    const reviewSummary: SteamPreviewData["reviewSummary"] =
+      globalReviewInfo &&
+      globalReviewInfo.reviewCount !== null &&
+      globalReviewInfo.reviewCount > 0
+        ? {
+            reviewScoreDesc: globalReviewInfo.reviewScoreDesc ?? "",
+            reviewSummaryJa: globalReviewInfo.reviewSummary,
+            reviewPercent: globalReviewInfo.reviewPercent,
+            totalPositive: globalReviewInfo.totalPositive ?? 0,
+            totalReviews: globalReviewInfo.reviewCount,
+          }
+        : null;
 
-    if (reviewsRes && reviewsRes.ok) {
-      try {
-        const reviewsJson = (await reviewsRes.json()) as RawUserReviewsResponse;
-        const summary = reviewsJson.response?.query_summary;
-        if (summary && typeof summary.total_reviews === "number") {
-          reviewSummary = {
-            reviewScoreDesc: summary.review_score_desc ?? "",
-            totalPositive: summary.total_positive ?? 0,
-            totalReviews: summary.total_reviews ?? 0,
-          };
-        }
-        reviews = (reviewsJson.response?.reviews ?? [])
-          .filter((r) => Boolean(r.review && r.review.trim()))
-          .slice(0, 5)
-          .map((r, idx) => ({
-            recommendationId: r.recommendationid ?? `${appId}-${idx}`,
-            votedUp: Boolean(r.voted_up),
-            playtimeHours:
-              typeof r.author?.playtime_forever === "number"
-                ? Math.round((r.author.playtime_forever / 60) * 10) / 10
-                : 0,
-            votesUp: r.votes_up ?? 0,
-            createdAt: r.timestamp_created ?? 0,
-            review: cleanSteamReviewBbCode(r.review ?? ""),
-          }));
-      } catch (err) {
-        console.warn("[GET /api/steam/preview] reviews parse failed:", err);
-      }
-    }
+    const aboutRaw =
+      (d.about_the_game && d.about_the_game.trim()) ||
+      (d.detailed_description && d.detailed_description.trim()) ||
+      "";
+    const aboutTheGameHtml = sanitizeSteamAboutHtml(aboutRaw);
+    const shortDescription = htmlToReadableText(d.short_description ?? "");
+    const aboutTheGame = htmlToReadableText(aboutRaw || d.short_description || "").slice(
+      0,
+      2200
+    );
 
-    const aboutRaw = d.about_the_game || d.detailed_description || d.short_description || "";
     const preview: SteamPreviewData = {
       appId: resolvedId,
       title: d.name?.trim() || `Steam App ${resolvedId}`,
-      shortDescription: htmlToReadableText(d.short_description ?? ""),
-      aboutTheGame: htmlToReadableText(aboutRaw).slice(0, 2200),
+      shortDescription,
+      aboutTheGame,
+      aboutTheGameHtml,
       headerImage:
         d.header_image ||
         `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${resolvedId}/header.jpg`,
@@ -276,7 +372,9 @@ export async function GET(
         .filter((v): v is string => Boolean(v)),
       movies,
       screenshots,
-      reviews,
+      reviews: [...positiveReviews, ...negativeReviews],
+      positiveReviews,
+      negativeReviews,
       reviewSummary,
       matchScore,
     };
@@ -285,7 +383,7 @@ export async function GET(
       { preview },
       {
         headers: {
-          "Cache-Control": "public, s-maxage=86400, stale-while-revalidate=3600",
+          "Cache-Control": "public, s-maxage=3600, stale-while-revalidate=86400",
         },
       }
     );

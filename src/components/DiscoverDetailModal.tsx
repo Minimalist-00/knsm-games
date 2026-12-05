@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   X,
   Sparkles,
@@ -19,6 +19,7 @@ import {
   Pencil,
   Calendar,
   MessageSquareText,
+  Smile,
 } from "lucide-react";
 import {
   formatJpy,
@@ -27,6 +28,7 @@ import {
   type MemberProfile,
   type RecommendationItem,
   type SteamPreviewData,
+  type SteamPreviewReview,
 } from "@/types/game";
 import {
   MEMBERS,
@@ -34,6 +36,7 @@ import {
   getMemberCommentStyle,
 } from "@/lib/members";
 import { HlsVideoPlayer } from "./HlsVideoPlayer";
+import { ReviewSummaryBadge } from "./ReviewSummaryBadge";
 
 export type DetailModalTarget =
   | { kind: "discover"; item: RecommendationItem }
@@ -76,6 +79,9 @@ export function DiscoverDetailModal({
   const [expandedReviews, setExpandedReviews] = useState<
     Record<string, boolean>
   >({});
+  const [isAboutExpanded, setIsAboutExpanded] = useState(false);
+  const [isAboutOverflowing, setIsAboutOverflowing] = useState(false);
+  const aboutContentRef = useRef<HTMLDivElement | null>(null);
   const [busyAction, setBusyAction] = useState<
     "add" | "played" | "not_interested" | null
   >(null);
@@ -100,6 +106,8 @@ export function DiscoverDetailModal({
     setLoadError(null);
     setPreview(null);
     setExpandedReviews({});
+    setIsAboutExpanded(false);
+    setIsAboutOverflowing(false);
 
     fetch(`/api/steam/preview/${steamAppId}`)
       .then(async (res) => {
@@ -129,6 +137,25 @@ export function DiscoverDetailModal({
       cancelled = true;
     };
   }, [steamAppId]);
+
+  useEffect(() => {
+    const el = aboutContentRef.current;
+    if (!el) {
+      setIsAboutOverflowing(false);
+      return;
+    }
+
+    const measure = () => {
+      setIsAboutOverflowing(el.scrollHeight > 424);
+    };
+
+    measure();
+    if (typeof ResizeObserver !== "undefined") {
+      const observer = new ResizeObserver(measure);
+      observer.observe(el);
+      return () => observer.disconnect();
+    }
+  }, [preview?.aboutTheGameHtml, preview?.aboutTheGame]);
 
   useEffect(() => {
     if (!target) return;
@@ -173,21 +200,129 @@ export function DiscoverDetailModal({
   const displayMatchScore =
     discoverItem?.matchScore ?? preview?.matchScore ?? null;
 
+  const displayReviewSummaryJa =
+    preview?.reviewSummary?.reviewSummaryJa ??
+    wishlistGame?.reviewSummary ??
+    null;
+
   const displayReviewPercent =
-    discoverItem?.reviewScorePercent ??
+    preview?.reviewSummary?.reviewPercent ??
     (preview?.reviewSummary && preview.reviewSummary.totalReviews > 0
       ? Math.round(
           (preview.reviewSummary.totalPositive /
             preview.reviewSummary.totalReviews) *
             100
         )
-      : null);
+      : null) ??
+    wishlistGame?.reviewPercent ??
+    discoverItem?.reviewScorePercent ??
+    null;
 
   const displayReviewCount =
-    discoverItem?.reviewCount ??
     (preview?.reviewSummary && preview.reviewSummary.totalReviews > 0
       ? preview.reviewSummary.totalReviews
-      : null);
+      : null) ??
+    wishlistGame?.reviewCount ??
+    discoverItem?.reviewCount ??
+    null;
+
+  const positiveReviews: SteamPreviewReview[] =
+    preview?.positiveReviews ??
+    (preview?.reviews ?? []).filter((r) => r.votedUp).slice(0, 5);
+  const negativeReviews: SteamPreviewReview[] =
+    preview?.negativeReviews ??
+    (preview?.reviews ?? []).filter((r) => !r.votedUp).slice(0, 3);
+  const hasAnyReviews = positiveReviews.length > 0 || negativeReviews.length > 0;
+
+  const formatReviewPlaytime = (rev: SteamPreviewReview) => {
+    if (typeof rev.playtimeMinutes === "number" && rev.playtimeMinutes > 0 && rev.playtimeMinutes < 60) {
+      return `${rev.playtimeMinutes}分`;
+    }
+    return `${rev.playtimeHours}時間`;
+  };
+
+  const renderReviewCard = (rev: SteamPreviewReview) => {
+    const isLong = rev.review.length > 180;
+    const isExpanded = Boolean(expandedReviews[rev.recommendationId]);
+    const shownText =
+      isLong && !isExpanded ? `${rev.review.slice(0, 180)}…` : rev.review;
+
+    return (
+      <div
+        key={rev.recommendationId}
+        className={`rounded-2xl border p-3.5 ${
+          rev.votedUp
+            ? "border-[#DCEBFA] bg-[#FAFDFE]"
+            : "border-rose-100 bg-rose-50/35"
+        }`}
+      >
+        <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+          <span
+            className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold ${
+              rev.votedUp
+                ? "bg-sky-100 text-sky-700"
+                : "bg-rose-100 text-rose-700"
+            }`}
+          >
+            {rev.votedUp ? (
+              <ThumbsUp className="h-3 w-3" />
+            ) : (
+              <ThumbsDown className="h-3 w-3" />
+            )}
+            {rev.votedUp ? "おすすめ" : "おすすめしない"}
+          </span>
+
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] text-[#6B84A0]">
+            {rev.votesUp > 0 && (
+              <span className="inline-flex items-center gap-1">
+                <ThumbsUp className="h-3 w-3 text-[#5D9FE9]" />
+                参考になった {rev.votesUp.toLocaleString()}件
+              </span>
+            )}
+            {rev.votesFunny > 0 && (
+              <span className="inline-flex items-center gap-1">
+                <Smile className="h-3 w-3 text-amber-500" />
+                面白い {rev.votesFunny.toLocaleString()}件
+              </span>
+            )}
+            <span className="inline-flex items-center gap-1">
+              <Clock className="h-3 w-3" />
+              プレイ時間 {formatReviewPlaytime(rev)}
+            </span>
+          </div>
+        </div>
+
+        <p className="whitespace-pre-line break-words text-xs leading-relaxed text-[#2B4865]">
+          {shownText}
+        </p>
+
+        {isLong && (
+          <button
+            type="button"
+            onClick={() =>
+              setExpandedReviews((prev) => ({
+                ...prev,
+                [rev.recommendationId]: !isExpanded,
+              }))
+            }
+            className="mt-1.5 inline-flex items-center gap-1 text-[11px] font-semibold text-[#4A89DC] hover:underline"
+          >
+            {isExpanded ? (
+              <>
+                折りたたむ
+                <ChevronUp className="h-3 w-3" />
+              </>
+            ) : (
+              <>
+                続きを読む
+                <ChevronDown className="h-3 w-3" />
+              </>
+            )}
+          </button>
+        )}
+      </div>
+    );
+  };
 
   const hasDiscount =
     !comingSoon &&
@@ -273,14 +408,30 @@ export function DiscoverDetailModal({
                 </span>
               )}
 
-              {displayReviewPercent !== null && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-[#EFF5FC] px-2.5 py-0.5 text-xs font-semibold text-[#3B5B7C]">
-                  <ThumbsUp className="h-3 w-3 text-[#5D9FE9]" />
-                  Steam好評率 {displayReviewPercent}%
-                  {displayReviewCount
-                    ? ` (${displayReviewCount.toLocaleString()}件)`
-                    : ""}
-                </span>
+              {(displayReviewSummaryJa || displayReviewPercent !== null) && (
+                <div className="inline-flex flex-wrap items-center gap-1.5">
+                  {displayReviewSummaryJa && (
+                    <ReviewSummaryBadge
+                      reviewSummary={displayReviewSummaryJa}
+                      reviewPercent={displayReviewPercent}
+                      reviewCount={displayReviewCount}
+                      variant="pill"
+                    />
+                  )}
+                  {displayReviewPercent !== null && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-[#EFF5FC] px-2.5 py-0.5 text-xs font-semibold text-[#3B5B7C]">
+                      {!displayReviewSummaryJa && (
+                        <ThumbsUp className="h-3 w-3 text-[#5D9FE9]" />
+                      )}
+                      {displayReviewSummaryJa
+                        ? `${displayReviewPercent}%`
+                        : `Steam好評率 ${displayReviewPercent}%`}
+                      {displayReviewCount
+                        ? `（${displayReviewCount.toLocaleString("ja-JP")}件）`
+                        : ""}
+                    </span>
+                  )}
+                </div>
               )}
 
               {wishlistGame?.comingSoon && (
@@ -588,8 +739,8 @@ export function DiscoverDetailModal({
             </div>
           )}
 
-          {/* Steam公式の日本語説明文 */}
-          <section className="space-y-2">
+          {/* Steam公式の日本語説明文（画像・GIF対応） */}
+          <section className="space-y-2.5">
             <h3 className="text-sm font-bold text-[#2B4865]">ゲーム概要</h3>
             {isLoading ? (
               <div className="space-y-2">
@@ -598,28 +749,96 @@ export function DiscoverDetailModal({
                 <div className="h-4 w-2/3 rounded skeleton-shimmer" />
               </div>
             ) : (
-              <p className="whitespace-pre-line text-xs leading-relaxed text-[#3B5B7C] sm:text-sm">
-                {preview?.aboutTheGame ||
-                  preview?.shortDescription ||
-                  discoverItem?.shortDescription ||
-                  "説明文が取得できませんでした。"}
-              </p>
+              <div className="space-y-3">
+                {(preview?.shortDescription || discoverItem?.shortDescription) && (
+                  <p className="rounded-2xl border border-[#E6EFF9] bg-[#F8FBFF] px-3.5 py-2.5 text-xs font-medium leading-relaxed text-[#2B4865] sm:text-sm">
+                    {preview?.shortDescription || discoverItem?.shortDescription}
+                  </p>
+                )}
+
+                {preview?.aboutTheGameHtml ? (
+                  <div>
+                    <div className="relative">
+                      <div
+                        ref={aboutContentRef}
+                        className={`steam-about-html transition-all ${
+                          isAboutOverflowing && !isAboutExpanded
+                            ? "max-h-[420px] overflow-hidden"
+                            : ""
+                        }`}
+                        dangerouslySetInnerHTML={{
+                          __html: preview.aboutTheGameHtml,
+                        }}
+                      />
+
+                      {isAboutOverflowing && !isAboutExpanded && (
+                        <div
+                          aria-hidden="true"
+                          className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-white via-white/85 to-transparent"
+                        />
+                      )}
+                    </div>
+
+                    {isAboutOverflowing && (
+                      <div className="mt-2.5 flex justify-center">
+                        <button
+                          type="button"
+                          onClick={() => setIsAboutExpanded((prev) => !prev)}
+                          className="inline-flex items-center gap-1 rounded-full border border-[#DCE8F6] bg-[#FAFDFE] px-4 py-1.5 text-xs font-semibold text-[#4A89DC] transition hover:border-[#8EC5FC] hover:bg-[#EFF5FE]"
+                        >
+                          {isAboutExpanded ? (
+                            <>
+                              説明を閉じる
+                              <ChevronUp className="h-3.5 w-3.5" />
+                            </>
+                          ) : (
+                            <>
+                              説明をすべて読む
+                              <ChevronDown className="h-3.5 w-3.5" />
+                            </>
+                          )}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <p className="whitespace-pre-line text-xs leading-relaxed text-[#3B5B7C] sm:text-sm">
+                    {preview?.aboutTheGame ||
+                      preview?.shortDescription ||
+                      discoverItem?.shortDescription ||
+                      "説明文が取得できませんでした。"}
+                  </p>
+                )}
+              </div>
             )}
           </section>
 
-          {/* Steam上位レビュー（日本語） */}
-          <section className="space-y-2.5">
-            <div className="flex items-center justify-between">
+          {/* Steam上位レビュー（日本語：好評5件＋不評3件） */}
+          <section className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-sm font-bold text-[#2B4865]">
                 Steam日本語レビュー
               </h3>
-              {preview?.reviewSummary &&
-                preview.reviewSummary.totalReviews > 0 && (
-                  <span className="text-xs text-[#6B84A0]">
-                    好評 {preview.reviewSummary.totalPositive.toLocaleString()}{" "}
-                    / {preview.reviewSummary.totalReviews.toLocaleString()}件
-                  </span>
-                )}
+              {(displayReviewSummaryJa || displayReviewPercent !== null) && (
+                <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                  {displayReviewSummaryJa && (
+                    <ReviewSummaryBadge
+                      reviewSummary={displayReviewSummaryJa}
+                      reviewPercent={displayReviewPercent}
+                      reviewCount={displayReviewCount}
+                      variant="pill"
+                    />
+                  )}
+                  {displayReviewPercent !== null && (
+                    <span className="font-semibold text-[#3B5B7C]">
+                      {displayReviewPercent}%
+                      {displayReviewCount
+                        ? `（${displayReviewCount.toLocaleString("ja-JP")}件・グローバル）`
+                        : ""}
+                    </span>
+                  )}
+                </div>
+              )}
             </div>
 
             {isLoading ? (
@@ -627,76 +846,33 @@ export function DiscoverDetailModal({
                 <div className="h-20 w-full rounded-2xl skeleton-shimmer" />
                 <div className="h-20 w-full rounded-2xl skeleton-shimmer" />
               </div>
-            ) : preview && preview.reviews.length > 0 ? (
-              <div className="space-y-2.5">
-                {preview.reviews.map((rev) => {
-                  const isLong = rev.review.length > 180;
-                  const isExpanded = Boolean(
-                    expandedReviews[rev.recommendationId]
-                  );
-                  const shownText =
-                    isLong && !isExpanded
-                      ? `${rev.review.slice(0, 180)}…`
-                      : rev.review;
-
-                  return (
-                    <div
-                      key={rev.recommendationId}
-                      className="rounded-2xl border border-[#E2ECF7] bg-[#FAFDFE] p-3.5"
-                    >
-                      <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
-                        <span
-                          className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold ${
-                            rev.votedUp
-                              ? "bg-sky-100 text-sky-700"
-                              : "bg-rose-100 text-rose-700"
-                          }`}
-                        >
-                          {rev.votedUp ? (
-                            <ThumbsUp className="h-3 w-3" />
-                          ) : (
-                            <ThumbsDown className="h-3 w-3" />
-                          )}
-                          {rev.votedUp ? "おすすめ" : "おすすめしない"}
-                        </span>
-
-                        <span className="inline-flex items-center gap-1 text-[11px] text-[#6B84A0]">
-                          <Clock className="h-3 w-3" />
-                          プレイ時間 {rev.playtimeHours}時間
-                        </span>
-                      </div>
-
-                      <p className="whitespace-pre-line text-xs leading-relaxed text-[#2B4865]">
-                        {shownText}
-                      </p>
-
-                      {isLong && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setExpandedReviews((prev) => ({
-                              ...prev,
-                              [rev.recommendationId]: !isExpanded,
-                            }))
-                          }
-                          className="mt-1.5 inline-flex items-center gap-1 text-[11px] font-semibold text-[#4A89DC] hover:underline"
-                        >
-                          {isExpanded ? (
-                            <>
-                              折りたたむ
-                              <ChevronUp className="h-3 w-3" />
-                            </>
-                          ) : (
-                            <>
-                              続きを読む
-                              <ChevronDown className="h-3 w-3" />
-                            </>
-                          )}
-                        </button>
-                      )}
+            ) : hasAnyReviews ? (
+              <div className="space-y-4">
+                {/* 好評レビュー（最大5件） */}
+                {positiveReviews.length > 0 && (
+                  <div className="space-y-2">
+                    <div className="flex items-center gap-1.5 text-xs font-bold text-sky-700">
+                      <ThumbsUp className="h-3.5 w-3.5" />
+                      <span>好評レビュー（{positiveReviews.length}件）</span>
                     </div>
-                  );
-                })}
+                    <div className="space-y-2.5">
+                      {positiveReviews.map((rev) => renderReviewCard(rev))}
+                    </div>
+                  </div>
+                )}
+
+                {/* 不評レビュー（最大3件） */}
+                {negativeReviews.length > 0 && (
+                  <div className="space-y-2">
+                    <div className="flex items-center gap-1.5 text-xs font-bold text-rose-700">
+                      <ThumbsDown className="h-3.5 w-3.5" />
+                      <span>不評レビュー（{negativeReviews.length}件）</span>
+                    </div>
+                    <div className="space-y-2.5">
+                      {negativeReviews.map((rev) => renderReviewCard(rev))}
+                    </div>
+                  </div>
+                )}
               </div>
             ) : (
               <p className="rounded-2xl border border-dashed border-[#DCE8F6] px-4 py-4 text-center text-xs text-[#6B84A0]">

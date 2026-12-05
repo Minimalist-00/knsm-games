@@ -169,8 +169,11 @@ export interface SteamPreviewScreenshot {
 export interface SteamPreviewReview {
   recommendationId: string;
   votedUp: boolean;
+  playtimeMinutes: number;
   playtimeHours: number;
   votesUp: number;
+  votesFunny: number;
+  weightedVoteScore: number;
   createdAt: number;
   review: string;
 }
@@ -180,6 +183,7 @@ export interface SteamPreviewData {
   title: string;
   shortDescription: string;
   aboutTheGame: string;
+  aboutTheGameHtml: string;
   headerImage: string;
   storeUrl: string;
   releaseDateText: string;
@@ -189,8 +193,12 @@ export interface SteamPreviewData {
   movies: SteamPreviewMovie[];
   screenshots: SteamPreviewScreenshot[];
   reviews: SteamPreviewReview[];
+  positiveReviews: SteamPreviewReview[];
+  negativeReviews: SteamPreviewReview[];
   reviewSummary: {
     reviewScoreDesc: string;
+    reviewSummaryJa: string | null;
+    reviewPercent: number | null;
     totalPositive: number;
     totalReviews: number;
   } | null;

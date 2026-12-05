@@ -44,3 +44,98 @@
 .bgm-glow {
   animation: bgm-glow 2s ease-in-out infinite;
 }
+
+/* Steam 公式 about_the_game リッチ説明欄 */
+.steam-about-html {
+  color: #3b5b7c;
+  font-size: 0.8125rem;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+@media (min-width: 640px) {
+  .steam-about-html {
+    font-size: 0.875rem;
+  }
+}
+
+.steam-about-html > :first-child {
+  margin-top: 0;
+}
+
+.steam-about-html > :last-child {
+  margin-bottom: 0;
+}
+
+.steam-about-html h1,
+.steam-about-html h2,
+.steam-about-html h3,
+.steam-about-html h4 {
+  color: #2b4865;
+  font-weight: 700;
+  line-height: 1.4;
+  margin-top: 1.125rem;
+  margin-bottom: 0.5rem;
+}
+
+.steam-about-html h1 {
+  font-size: 1.05rem;
+}
+
+.steam-about-html h2 {
+  font-size: 0.975rem;
+}
+
+.steam-about-html h3,
+.steam-about-html h4 {
+  font-size: 0.9rem;
+}
+
+.steam-about-html p {
+  margin: 0.55rem 0;
+}
+
+.steam-about-html ul,
+.steam-about-html ol {
+  margin: 0.6rem 0;
+  padding-left: 1.35rem;
+}
+
+.steam-about-html ul {
+  list-style-type: disc;
+}
+
+.steam-about-html ol {
+  list-style-type: decimal;
+}
+
+.steam-about-html li {
+  margin: 0.3rem 0;
+}
+
+.steam-about-html strong,
+.steam-about-html b {
+  color: #243e59;
+  font-weight: 700;
+}
+
+.steam-about-html a {
+  color: #4a89dc;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.steam-about-html a:hover {
+  color: #2b6cb0;
+}
+
+.steam-about-html img,
+.steam-about-html video {
+  display: block;
+  max-width: 100%;
+  width: auto;
+  height: auto;
+  border-radius: 0.5rem;
+  margin: 0.75rem 0;
+}

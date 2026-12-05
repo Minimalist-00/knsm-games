@@ -244,7 +244,7 @@ export async function fetchSteamUserTags(appId: number): Promise<string[]> {
   }
 }
 
-const REVIEW_SCORE_DESC_JA_MAP: Record<string, string> = {
+export const REVIEW_SCORE_DESC_JA_MAP: Record<string, string> = {
   "Overwhelmingly Positive": "圧倒的に好評",
   "Very Positive": "非常に好評",
   "Mostly Positive": "やや好評",
@@ -256,35 +256,36 @@ const REVIEW_SCORE_DESC_JA_MAP: Record<string, string> = {
   "Overwhelmingly Negative": "圧倒的に不評",
 };
 
+export function mapReviewScoreDescToJa(raw?: string | null): string | null {
+  if (typeof raw !== "string") return null;
+  const trimmed = raw.trim();
+  return REVIEW_SCORE_DESC_JA_MAP[trimmed] ?? null;
+}
+
 export interface SteamReviewSummaryResult {
   reviewSummary: string | null;
   reviewPercent: number | null;
   reviewCount: number | null;
+  totalPositive?: number;
+  reviewScoreDesc?: string;
 }
 
-interface RawBrowseReviewSummary {
-  review_count?: number;
-  percent_positive?: number;
-  review_score?: number;
-  review_score_label?: string;
-}
-
-interface RawBrowseReviewsResponse {
+interface RawGlobalUserReviewsResponse {
   response?: {
-    store_items?: Array<{
-      appid?: number;
-      success?: boolean;
-      reviews?: {
-        summary_filtered?: RawBrowseReviewSummary;
-      };
-    }>;
+    query_summary?: {
+      review_score_desc?: string;
+      total_positive?: number;
+      total_negative?: number;
+      total_reviews?: number;
+    };
   };
 }
 
 /**
- * IStoreBrowseService/GetItems/v1 からレビューサマリー（9種の日本語評価・好評率・件数）を取得する。
- * ※ 従来の store.steampowered.com/appreviews は2026年10月に廃止され 302 リダイレクトとなるため、
- *   APIキー不要の公開エンドポイント IStoreBrowseService を使用する。
+ * Steam のグローバル（全言語・全購入元）レビューサマリーを取得する。
+ * ※ 従来の store.steampowered.com/appreviews は 302 リダイレクトで廃止されたため、
+ *   APIキー不要の公開エンドポイント IUserReviewsService/GetAppReviews/v1 を
+ *   languages: ["all"], purchase_type: 1（全購入元）, num_per_page: 0 で呼び出す。
  */
 export async function fetchSteamReviewSummary(
   appId: number
@@ -294,16 +295,19 @@ export async function fetchSteamReviewSummary(
       reviewSummary: null,
       reviewPercent: null,
       reviewCount: null,
+      totalPositive: 0,
+      reviewScoreDesc: "",
     };
   }
 
   const payload = {
-    ids: [{ appid: appId }],
-    context: { language: "english", country_code: "US", steam_realm: 1 },
-    data_request: { include_reviews: true },
+    appid: appId,
+    languages: ["all"],
+    purchase_type: 1, // 1 = 全購入元 (all)
+    num_per_page: 0,
   };
 
-  const url = `https://api.steampowered.com/IStoreBrowseService/GetItems/v1/?input_json=${encodeURIComponent(
+  const url = `https://api.steampowered.com/IUserReviewsService/GetAppReviews/v1/?input_json=${encodeURIComponent(
     JSON.stringify(payload)
   )}`;
 
@@ -316,38 +320,41 @@ export async function fetchSteamReviewSummary(
     });
 
     if (res.ok) {
-      const data = (await res.json()) as RawBrowseReviewsResponse;
-      const item = data.response?.store_items?.find((i) => i.appid === appId) ??
-        data.response?.store_items?.[0];
-      const summary = item?.reviews?.summary_filtered;
+      const data = (await res.json()) as RawGlobalUserReviewsResponse;
+      const summary = data.response?.query_summary;
 
       if (!summary) {
         return {
           reviewSummary: null,
           reviewPercent: null,
           reviewCount: null,
+          totalPositive: 0,
+          reviewScoreDesc: "",
         };
       }
 
-      const rawLabel =
-        typeof summary.review_score_label === "string"
-          ? summary.review_score_label.trim()
+      const rawDesc =
+        typeof summary.review_score_desc === "string"
+          ? summary.review_score_desc.trim()
           : "";
-      const reviewSummary = REVIEW_SCORE_DESC_JA_MAP[rawLabel] ?? null;
+      const reviewSummary = mapReviewScoreDescToJa(rawDesc);
 
-      const reviewCount =
-        typeof summary.review_count === "number" ? summary.review_count : 0;
-      const percentPositive =
-        typeof summary.percent_positive === "number"
-          ? summary.percent_positive
-          : null;
+      const totalReviews =
+        typeof summary.total_reviews === "number" && summary.total_reviews > 0
+          ? summary.total_reviews
+          : 0;
+      const totalPositive =
+        typeof summary.total_positive === "number" && summary.total_positive >= 0
+          ? summary.total_positive
+          : 0;
 
-      if (reviewCount > 0) {
+      if (totalReviews > 0) {
         return {
           reviewSummary,
-          reviewPercent:
-            percentPositive !== null ? Math.round(percentPositive) : null,
-          reviewCount,
+          reviewPercent: Math.round((totalPositive / totalReviews) * 100),
+          reviewCount: totalReviews,
+          totalPositive,
+          reviewScoreDesc: rawDesc,
         };
       }
 
@@ -355,6 +362,8 @@ export async function fetchSteamReviewSummary(
         reviewSummary: null,
         reviewPercent: null,
         reviewCount: null,
+        totalPositive: 0,
+        reviewScoreDesc: rawDesc,
       };
     }
 
@@ -367,6 +376,6 @@ export async function fetchSteamReviewSummary(
   }
 
   throw new Error(
-    `Steam IStoreBrowseService reviews API failed with status ${lastStatus}`
+    `Steam IUserReviewsService global reviews API failed with status ${lastStatus}`
   );
 }
