@@ -8,7 +8,9 @@ import type {
   DismissedRecommendationItem,
   GameItem,
   GameStatus,
+  GameTier,
   MemberProfile,
+  MemberTierInfo,
   RecommendationItem,
   SortOption,
   ToastMessage,
@@ -31,9 +33,16 @@ import {
 import { DismissedListModal } from "./DismissedListModal";
 import { EditGameModal, DeleteConfirmModal } from "./EditGameModal";
 import { MemberSelectModal } from "./MemberSelectModal";
+import { PlayedGameModal } from "./PlayedGameModal";
 import { FullPageSkeleton, CardGridSkeleton } from "./SkeletonLoader";
 import { ToastContainer } from "./ToastContainer";
-import { ALL_MEMBER_IDS, CURRENT_MEMBER_STORAGE_KEY } from "@/lib/members";
+import {
+  ALL_MEMBER_IDS,
+  CURRENT_MEMBER_STORAGE_KEY,
+  MEMBERS,
+} from "@/lib/members";
+import { matchesGameSearch } from "@/lib/search";
+import { calculateAverageTierSummary, tierToScore } from "@/lib/tier";
 import {
   matchesSelectedTagCategories,
   type TagCategoryId,
@@ -56,6 +65,64 @@ function getComingSoonRank(releaseDateText: string): number {
     return 2;
   }
   return 1;
+}
+
+function buildNormalizedMemberTiers(
+  existing?: MemberTierInfo[]
+): MemberTierInfo[] {
+  const map = new Map(existing?.map((t) => [t.memberId, t]));
+  return MEMBERS.map((cfg) => {
+    const hit = map.get(cfg.id);
+    if (hit) return hit;
+    return {
+      memberId: cfg.id,
+      tier: null,
+      tierOrder: 0,
+      score: null,
+    };
+  });
+}
+
+function recalculateGameTierSummary(
+  game: GameItem,
+  nextMemberTiers: MemberTierInfo[]
+): Pick<
+  GameItem,
+  "memberTiers" | "averageScore" | "averageTier" | "ratedCount"
+> {
+  const validMemberIds = game.memberIds.filter((id) =>
+    ALL_MEMBER_IDS.includes(id)
+  );
+  const effectiveMemberIds =
+    validMemberIds.length > 0 ? validMemberIds : ALL_MEMBER_IDS;
+  const summary = calculateAverageTierSummary(
+    nextMemberTiers,
+    effectiveMemberIds
+  );
+  return {
+    memberTiers: nextMemberTiers,
+    averageScore: summary.averageScore,
+    averageTier: summary.averageTier,
+    ratedCount: summary.ratedCount,
+  };
+}
+
+function mergeServerGamePreservingTiers(
+  prevGame: GameItem,
+  serverGame: GameItem
+): GameItem {
+  const memberTiers = serverGame.memberTiers ?? prevGame.memberTiers;
+  if (!memberTiers) {
+    return serverGame;
+  }
+  const merged: GameItem = {
+    ...serverGame,
+    memberTiers,
+  };
+  return {
+    ...merged,
+    ...recalculateGameTierSummary(merged, memberTiers),
+  };
 }
 
 export function GamesApp() {
@@ -81,6 +148,10 @@ export function GamesApp() {
     TagCategoryId[]
   >([]);
   const [playedViewMode, setPlayedViewMode] = useState<PlayedViewMode>("list");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [selectedPlayedGameId, setSelectedPlayedGameId] = useState<
+    number | null
+  >(null);
 
   // Discover state
   const [recommendations, setRecommendations] = useState<RecommendationItem[]>(
@@ -653,7 +724,9 @@ export function GamesApp() {
       if (!res.ok) throw new Error("Vote update failed");
       const data = (await res.json()) as { game: GameItem };
       setGames((prev) =>
-        prev.map((g) => (g.id === game.id ? data.game : g))
+        prev.map((g) =>
+          g.id === game.id ? mergeServerGamePreservingTiers(g, data.game) : g
+        )
       );
     } catch {
       setGames((prev) =>
@@ -687,8 +760,13 @@ export function GamesApp() {
       if (!res.ok) throw new Error("Update failed");
       const data = (await res.json()) as { game: GameItem };
       setGames((prev) =>
-        prev.map((g) => (g.id === game.id ? data.game : g))
+        prev.map((g) =>
+          g.id === game.id ? mergeServerGamePreservingTiers(g, data.game) : g
+        )
       );
+      if (nextStatus === "wishlist" && selectedPlayedGameId === game.id) {
+        setSelectedPlayedGameId(null);
+      }
       notify(
         "success",
         nextStatus === "played"
@@ -724,7 +802,11 @@ export function GamesApp() {
       });
       if (!res.ok) throw new Error("Save failed");
       const data = (await res.json()) as { game: GameItem };
-      setGames((prev) => prev.map((g) => (g.id === id ? data.game : g)));
+      setGames((prev) =>
+        prev.map((g) =>
+          g.id === id ? mergeServerGamePreservingTiers(g, data.game) : g
+        )
+      );
       notify("success", "ゲーム情報を更新しました");
     } catch {
       notify("error", "更新に失敗しました");
@@ -739,6 +821,9 @@ export function GamesApp() {
       });
       if (!res.ok) throw new Error("Delete failed");
       setGames((prev) => prev.filter((g) => g.id !== game.id));
+      if (selectedPlayedGameId === game.id) {
+        setSelectedPlayedGameId(null);
+      }
       notify("success", `「${game.title}」を削除しました`);
     } catch {
       notify("error", "削除に失敗しました");
@@ -776,6 +861,68 @@ export function GamesApp() {
       })
     );
   }, []);
+
+  const handleMemberTiersChange = useCallback(
+    (memberId: string, updates: TierUpdateItem[]) => {
+      if (updates.length === 0) return;
+      const updateMap = new Map(updates.map((u) => [u.id, u]));
+      setGames((prev) =>
+        prev.map((g) => {
+          const u = updateMap.get(g.id);
+          if (!u) return g;
+          const nextMemberTiers = buildNormalizedMemberTiers(g.memberTiers).map(
+            (entry) =>
+              entry.memberId === memberId
+                ? {
+                    ...entry,
+                    tier: u.tier,
+                    tierOrder: u.tierOrder,
+                    score: tierToScore(u.tier),
+                  }
+                : entry
+          );
+          return {
+            ...g,
+            ...recalculateGameTierSummary(g, nextMemberTiers),
+          };
+        })
+      );
+    },
+    []
+  );
+
+  const handlePlayedModalTierUpdated = useCallback(
+    (gameId: number, memberId: string, tier: GameTier | null) => {
+      setGames((prev) =>
+        prev.map((g) => {
+          if (g.id !== gameId) return g;
+          const nextMemberTiers = buildNormalizedMemberTiers(g.memberTiers).map(
+            (entry) =>
+              entry.memberId === memberId
+                ? {
+                    ...entry,
+                    tier,
+                    score: tierToScore(tier),
+                  }
+                : entry
+          );
+          return {
+            ...g,
+            ...recalculateGameTierSummary(g, nextMemberTiers),
+          };
+        })
+      );
+    },
+    []
+  );
+
+  const selectedPlayedGame = useMemo(
+    () =>
+      selectedPlayedGameId !== null
+        ? games.find((g) => g.id === selectedPlayedGameId) ?? null
+        : null,
+    [games, selectedPlayedGameId]
+  );
 
   const wishlistGames = useMemo(
     () => games.filter((g) => g.status === "wishlist"),
@@ -844,6 +991,9 @@ export function GamesApp() {
       ) {
         return false;
       }
+      if (searchQuery.trim() && !matchesGameSearch(g, searchQuery)) {
+        return false;
+      }
       return true;
     });
 
@@ -905,6 +1055,7 @@ export function GamesApp() {
     minPlayersFilter,
     onlyMac,
     selectedTagCategories,
+    searchQuery,
     sortBy,
   ]);
 
@@ -916,6 +1067,7 @@ export function GamesApp() {
     isMemberFiltering ||
     minPlayersFilter !== null ||
     onlyMac ||
+    searchQuery.trim().length > 0 ||
     (activeTab === "wishlist" && selectedTagCategories.length > 0);
 
   return (
@@ -967,6 +1119,8 @@ export function GamesApp() {
               onClearTagCategories={handleClearTagCategories}
               playedViewMode={playedViewMode}
               onChangePlayedViewMode={setPlayedViewMode}
+              searchQuery={searchQuery}
+              onSearchChange={setSearchQuery}
               discoverFilter={discoverFilter}
               onChangeDiscoverFilter={handleChangeDiscoverFilter}
               discoverTagCategories={discoverTagCategories}
@@ -1052,6 +1206,9 @@ export function GamesApp() {
                   games={playedGames}
                   members={members}
                   onGamesTierChange={handleGamesTierChange}
+                  currentMemberId={currentMemberId}
+                  onMemberTiersChange={handleMemberTiersChange}
+                  onSelectGame={(g) => setSelectedPlayedGameId(g.id)}
                   onNotify={notify}
                 />
               )
@@ -1073,6 +1230,7 @@ export function GamesApp() {
                       setActiveFilterMemberIds([]);
                       setMinPlayersFilter(null);
                       setOnlyMac(false);
+                      setSearchQuery("");
                       if (activeTab === "wishlist") {
                         setSelectedTagCategories([]);
                       }
@@ -1099,6 +1257,8 @@ export function GamesApp() {
                     onOpenPreview={
                       activeTab === "wishlist"
                         ? (g) => setPreviewWishlistGameId(g.id)
+                        : activeTab === "played"
+                        ? (g) => setSelectedPlayedGameId(g.id)
                         : undefined
                     }
                   />
@@ -1139,6 +1299,19 @@ export function GamesApp() {
         onToggleVote={handleToggleVote}
         onToggleStatus={handleToggleStatus}
         onEditGame={setEditingGame}
+      />
+
+      <PlayedGameModal
+        game={selectedPlayedGame}
+        members={members}
+        currentMemberId={currentMemberId}
+        onClose={() => setSelectedPlayedGameId(null)}
+        onTierUpdated={handlePlayedModalTierUpdated}
+        onEdit={(g) => {
+          setSelectedPlayedGameId(null);
+          setEditingGame(g);
+        }}
+        onNotify={notify}
       />
 
       <DismissedListModal

@@ -23,6 +23,7 @@ import {
 import { MemberAvatar } from "./MemberAvatar";
 import { PlatformIcons } from "./PlatformIcons";
 import { ReviewSummaryBadge } from "./ReviewSummaryBadge";
+import { TIER_DISPLAY_META } from "@/lib/tier";
 
 interface GameCardProps {
   game: GameItem;
@@ -122,9 +123,9 @@ export function GameCard({
         menuOpen ? "z-20" : "z-0"
       }`}
     >
-      {/* 上部: サムネイル (16:9、やりたいは詳細モーダル / プレイ済みはSteamストアを開く) */}
+      {/* 上部: サムネイル (16:9、プレビューハンドラがあれば詳細モーダル、無ければSteamストアを開く) */}
       <div className="relative aspect-video w-full overflow-hidden rounded-t-2xl bg-[#EAF1FA] sm:rounded-t-3xl">
-        {!isPlayed && onOpenPreview ? (
+        {onOpenPreview ? (
           <button
             type="button"
             onClick={() => onOpenPreview(game)}
@@ -138,7 +139,7 @@ export function GameCard({
               className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
             />
             <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#1E3550]/25 via-transparent to-[#1E3550]/15 opacity-70 transition-opacity group-hover:opacity-90" />
-            {game.reviewSummary && (
+            {!isPlayed && game.reviewSummary && (
               <div className="pointer-events-none absolute bottom-1.5 right-1.5 sm:bottom-2 sm:right-2">
                 <ReviewSummaryBadge
                   reviewSummary={game.reviewSummary}
@@ -190,7 +191,10 @@ export function GameCard({
         {!isPlayed && (
           <button
             type="button"
-            onClick={() => onToggleVote(game)}
+            onClick={(e) => {
+              e.stopPropagation();
+              onToggleVote(game);
+            }}
             aria-label={
               isVotedByMe
                 ? `${game.title}のやりたい投票を取り消す`
@@ -258,7 +262,7 @@ export function GameCard({
         {/* タイトル + OSアイコン（インライン中央揃え）+ 右上「…」メニュー */}
         <div className="space-y-1">
           <div className="flex items-start justify-between gap-1">
-            {!isPlayed && onOpenPreview ? (
+            {onOpenPreview ? (
               <button
                 type="button"
                 onClick={() => onOpenPreview(game)}
@@ -286,7 +290,10 @@ export function GameCard({
             <div ref={menuRef} className="relative shrink-0">
               <button
                 type="button"
-                onClick={() => setMenuOpen((prev) => !prev)}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setMenuOpen((prev) => !prev);
+                }}
                 aria-label={`${game.title}のメニューを開く`}
                 aria-expanded={menuOpen}
                 aria-haspopup="menu"
@@ -307,7 +314,8 @@ export function GameCard({
                   <button
                     type="button"
                     role="menuitem"
-                    onClick={() => {
+                    onClick={(e) => {
+                      e.stopPropagation();
                       setMenuOpen(false);
                       onToggleStatus(game);
                     }}
@@ -329,7 +337,8 @@ export function GameCard({
                   <button
                     type="button"
                     role="menuitem"
-                    onClick={() => {
+                    onClick={(e) => {
+                      e.stopPropagation();
                       setMenuOpen(false);
                       onEdit(game);
                     }}
@@ -344,7 +353,8 @@ export function GameCard({
                   <button
                     type="button"
                     role="menuitem"
-                    onClick={() => {
+                    onClick={(e) => {
+                      e.stopPropagation();
                       setMenuOpen(false);
                       onDelete(game);
                     }}
@@ -357,6 +367,54 @@ export function GameCard({
               )}
             </div>
           </div>
+
+          {isPlayed &&
+            game.averageTier &&
+            typeof game.averageScore === "number" &&
+            (onOpenPreview ? (
+              <button
+                type="button"
+                onClick={() => onOpenPreview(game)}
+                data-testid={`card-tier-badge-${game.steamAppId}`}
+                className="flex w-full items-center gap-1.5 text-left"
+              >
+                <span
+                  className="inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-extrabold leading-none shadow-2xs sm:text-[11px]"
+                  style={{
+                    background: TIER_DISPLAY_META[game.averageTier].bgStyle,
+                    color: TIER_DISPLAY_META[game.averageTier].textColor,
+                  }}
+                >
+                  {TIER_DISPLAY_META[game.averageTier].label}
+                </span>
+                <span className="text-[11px] font-bold text-[#3B5B7C] sm:text-xs">
+                  {game.averageScore.toFixed(1)}
+                </span>
+                {typeof game.ratedCount === "number" && game.ratedCount > 0 && (
+                  <span className="text-[10px] font-medium text-[#8BA4BF]">
+                    ({game.ratedCount}人)
+                  </span>
+                )}
+              </button>
+            ) : (
+              <div
+                data-testid={`card-tier-badge-${game.steamAppId}`}
+                className="flex items-center gap-1.5"
+              >
+                <span
+                  className="inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-extrabold leading-none shadow-2xs sm:text-[11px]"
+                  style={{
+                    background: TIER_DISPLAY_META[game.averageTier].bgStyle,
+                    color: TIER_DISPLAY_META[game.averageTier].textColor,
+                  }}
+                >
+                  {TIER_DISPLAY_META[game.averageTier].label}
+                </span>
+                <span className="text-[11px] font-bold text-[#3B5B7C] sm:text-xs">
+                  {game.averageScore.toFixed(1)}
+                </span>
+              </div>
+            ))}
 
           {!isPlayed && (
             <button
@@ -411,7 +469,10 @@ export function GameCard({
         {/* 一言メモ (メンバー顔アイコン＋イメージカラーボックス。タップで自分のメモを編集) */}
         <button
           type="button"
-          onClick={() => onEdit(game)}
+          onClick={(e) => {
+            e.stopPropagation();
+            onEdit(game);
+          }}
           className="group/memo flex w-full flex-col gap-1.5 text-left"
         >
           {commentEntries.length > 0 ? (

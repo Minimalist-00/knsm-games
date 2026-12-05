@@ -29,6 +29,7 @@ import type { TagCategoryId } from "@/lib/tag-categories";
 import { MemberAvatar } from "./MemberAvatar";
 import { AppleLogoIcon } from "./PlatformIcons";
 import { TagCategoryFilter } from "./TagCategoryFilter";
+import { GameSearchInput } from "./GameSearchInput";
 
 export type PlayerCountFilterOption = null | 2 | 3 | 4;
 export type DiscoverFilterOption = "all" | "recent" | "discount";
@@ -75,6 +76,9 @@ interface FilterBarProps {
   // プレイ済み限定 一覧 / Tier表 切替
   playedViewMode: PlayedViewMode;
   onChangePlayedViewMode: (mode: PlayedViewMode) => void;
+  // キーワード検索（やりたい・プレイ済み一覧）
+  searchQuery?: string;
+  onSearchChange?: (q: string) => void;
   // Discover 用コントロール
   discoverFilter: DiscoverFilterOption;
   onChangeDiscoverFilter: (value: DiscoverFilterOption) => void;
@@ -115,6 +119,8 @@ export function FilterBar({
   onClearTagCategories,
   playedViewMode,
   onChangePlayedViewMode,
+  searchQuery = "",
+  onSearchChange,
   discoverFilter,
   onChangeDiscoverFilter,
   discoverTagCategories,
@@ -155,7 +161,13 @@ export function FilterBar({
   return (
     <div className="space-y-2.5">
       {/* 上段: タブ切替 + コントロール */}
-      <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
+      <div
+        className={`flex flex-col gap-2.5 ${
+          activeTab === "discover"
+            ? "lg:flex-row lg:items-center lg:justify-between"
+            : "xl:flex-row xl:items-center xl:justify-between"
+        }`}
+      >
         {/* 左側グループ: リストタブ + プレイ済み時のみ 一覧/Tier表 スイッチを固定位置に配置 */}
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
           {/* リストタブ */}
@@ -371,8 +383,17 @@ export function FilterBar({
             </div>
           </div>
         ) : !isPlayedTierMode ? (
-          /* 既存 やりたい / プレイ済み 用フィルター & ソートコントロール（常に1行） */
-          <div className="flex flex-nowrap items-center gap-1.5 sm:gap-2">
+          /* 既存 やりたい / プレイ済み 用検索 & フィルター & ソートコントロール */
+          <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between xl:justify-end">
+            {onSearchChange && (
+              <div className="w-full md:w-56 lg:w-64">
+                <GameSearchInput
+                  value={searchQuery}
+                  onChange={onSearchChange}
+                />
+              </div>
+            )}
+            <div className="flex flex-nowrap items-center gap-1.5 sm:gap-2">
             {/* やりたい投票フィルター（「やりたい」タブのみ：押すたびに すべて → 自分の♡ → 2人以上♡） */}
             {activeTab === "wishlist" && (
               <button
@@ -479,6 +500,7 @@ export function FilterBar({
                   <option value="discount_desc">割引率が高い順</option>
                 </select>
               </div>
+            </div>
           </div>
         ) : null}
       </div>

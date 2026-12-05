@@ -1,23 +1,88 @@
 import { NextRequest, NextResponse } from "next/server";
 import { desc, eq } from "drizzle-orm";
 import { getDb } from "@/db";
-import { games, gamePublicColumns, recommendationCache, type GameStatus } from "@/db/schema";
+import {
+  games,
+  gameMemberTiers,
+  gamePublicColumns,
+  recommendationCache,
+  type GameStatus,
+} from "@/db/schema";
 import { extractSteamAppId, fetchSteamAppDetails } from "@/lib/steam";
 import {
   fetchSteamReviewSummary,
   fetchSteamUserTags,
 } from "@/lib/steam-extended";
-import { ALL_MEMBER_IDS } from "@/lib/members";
+import { ALL_MEMBER_IDS, MEMBERS } from "@/lib/members";
+import { calculateAverageTierSummary } from "@/lib/tier";
+import type { MemberTierInfo } from "@/types/game";
 
 export async function GET() {
   try {
     const db = getDb();
-    const list = await db
-      .select(gamePublicColumns)
-      .from(games)
-      .orderBy(desc(games.createdAt));
+    const [list, memberTierRows] = await Promise.all([
+      db
+        .select(gamePublicColumns)
+        .from(games)
+        .orderBy(desc(games.createdAt)),
+      db
+        .select({
+          gameId: gameMemberTiers.gameId,
+          memberId: gameMemberTiers.memberId,
+          tier: gameMemberTiers.tier,
+          tierOrder: gameMemberTiers.tierOrder,
+          score: gameMemberTiers.score,
+        })
+        .from(gameMemberTiers),
+    ]);
 
-    return NextResponse.json({ games: list });
+    const tiersByGameId = new Map<number, Map<string, MemberTierInfo>>();
+    for (const row of memberTierRows) {
+      let byMember = tiersByGameId.get(row.gameId);
+      if (!byMember) {
+        byMember = new Map<string, MemberTierInfo>();
+        tiersByGameId.set(row.gameId, byMember);
+      }
+      byMember.set(row.memberId, {
+        memberId: row.memberId,
+        tier: row.tier ?? null,
+        tierOrder: row.tierOrder ?? 0,
+        score: row.score ?? null,
+      });
+    }
+
+    const enrichedGames = list.map((game) => {
+      const byMember = tiersByGameId.get(game.id);
+      const memberTiers: MemberTierInfo[] = MEMBERS.map((member) => {
+        const existing = byMember?.get(member.id);
+        return (
+          existing ?? {
+            memberId: member.id,
+            tier: null,
+            tierOrder: 0,
+            score: null,
+          }
+        );
+      });
+
+      const effectiveMemberIds =
+        game.memberIds && game.memberIds.length > 0
+          ? game.memberIds
+          : ALL_MEMBER_IDS;
+
+      const { averageScore, averageTier, ratedCount } =
+        calculateAverageTierSummary(memberTiers, effectiveMemberIds);
+
+      return {
+        ...game,
+        memberTiers,
+        averageScore,
+        averageTier,
+        ratedCount,
+      };
+    });
+
+    return NextResponse.json({ games: enrichedGames });
   } catch (error) {
     console.error("[GET /api/games]", error);
     return NextResponse.json(

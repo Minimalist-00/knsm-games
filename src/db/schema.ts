@@ -9,6 +9,7 @@ import {
   real,
   vector,
   index,
+  unique,
 } from "drizzle-orm/pg-core";
 
 export type GameStatus = "wishlist" | "played";
@@ -168,3 +169,72 @@ export const lineSettings = pgTable("line_settings", {
 
 export type LineSettings = typeof lineSettings.$inferSelect;
 export type NewLineSettings = typeof lineSettings.$inferInsert;
+
+export const gameMemberTiers = pgTable(
+  "game_member_tiers",
+  {
+    id: serial("id").primaryKey(),
+    gameId: integer("game_id")
+      .notNull()
+      .references(() => games.id, { onDelete: "cascade" }),
+    memberId: text("member_id").notNull(),
+    tier: text("tier").$type<GameTier | null>().default(null),
+    tierOrder: integer("tier_order").notNull().default(0),
+    score: real("score"),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (table) => [
+    unique("game_member_tiers_game_member_unique").on(
+      table.gameId,
+      table.memberId
+    ),
+  ]
+);
+
+export type GameMemberTier = typeof gameMemberTiers.$inferSelect;
+export type NewGameMemberTier = typeof gameMemberTiers.$inferInsert;
+
+export const gameScreenshots = pgTable(
+  "game_screenshots",
+  {
+    id: serial("id").primaryKey(),
+    gameId: integer("game_id")
+      .notNull()
+      .references(() => games.id, { onDelete: "cascade" }),
+    uploadedBy: text("uploaded_by"),
+    imageData: text("image_data").notNull(),
+    caption: text("caption"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (table) => [
+    index("game_screenshots_game_id_created_at_idx").on(
+      table.gameId,
+      table.createdAt
+    ),
+  ]
+);
+
+export type GameScreenshot = typeof gameScreenshots.$inferSelect;
+export type NewGameScreenshot = typeof gameScreenshots.$inferInsert;
+
+export const gamePlaytimes = pgTable(
+  "game_playtimes",
+  {
+    id: serial("id").primaryKey(),
+    gameId: integer("game_id")
+      .notNull()
+      .references(() => games.id, { onDelete: "cascade" }),
+    memberId: text("member_id").notNull(),
+    playtimeMinutes: integer("playtime_minutes"),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (table) => [
+    unique("game_playtimes_game_member_unique").on(
+      table.gameId,
+      table.memberId
+    ),
+  ]
+);
+
+export type GamePlaytime = typeof gamePlaytimes.$inferSelect;
+export type NewGamePlaytime = typeof gamePlaytimes.$inferInsert;

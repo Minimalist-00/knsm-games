@@ -7,6 +7,7 @@ import {
   useRef,
   useState,
   type CSSProperties,
+  type MutableRefObject,
 } from "react";
 import {
   DndContext,
@@ -39,12 +40,19 @@ import {
   GripVertical,
   HelpCircle,
   Loader2,
-  RotateCcw,
+  Lock,
+  Star,
   ThumbsDown,
+  Users,
   X,
 } from "lucide-react";
 import type { GameItem, GameTier, MemberProfile } from "@/types/game";
-import { ALL_MEMBER_IDS } from "@/lib/members";
+import {
+  ALL_MEMBER_IDS,
+  CURRENT_MEMBER_STORAGE_KEY,
+  MEMBERS,
+} from "@/lib/members";
+import { TIER_DISPLAY_META } from "@/lib/tier";
 import { MemberAvatar } from "./MemberAvatar";
 
 export interface TierUpdateItem {
@@ -58,6 +66,9 @@ export interface TierBoardProps {
   members: MemberProfile[];
   onGamesTierChange: (updates: TierUpdateItem[]) => void;
   onNotify?: (type: "success" | "error" | "info", message: string) => void;
+  currentMemberId?: string | null;
+  onMemberTiersChange?: (memberId: string, updates: TierUpdateItem[]) => void;
+  onSelectGame?: (game: GameItem) => void;
 }
 
 type ContainerId =
@@ -69,6 +80,8 @@ type ContainerId =
   | "tier-unassigned";
 
 type ContainerMap = Record<ContainerId, number[]>;
+
+const AVERAGE_VIEW_MODE = "average";
 
 const CONTAINER_ORDER: readonly ContainerId[] = [
   "tier-GOD",
@@ -92,9 +105,8 @@ const TIER_ROWS: ReadonlyArray<{
   {
     tier: "GOD",
     containerId: "tier-GOD",
-    label: "神ゲー",
-    bgStyle:
-      "linear-gradient(135deg, #FFF2A6 0%, #FACC15 38%, #F59E0B 75%, #D97706 100%)",
+    label: TIER_DISPLAY_META.GOD.label,
+    bgStyle: TIER_DISPLAY_META.GOD.bgStyle,
     description: "殿堂入り。4人の記憶に一生残る別格の体験",
     isGod: true,
     isSmallText: true,
@@ -102,29 +114,29 @@ const TIER_ROWS: ReadonlyArray<{
   {
     tier: "S",
     containerId: "tier-S",
-    label: "S",
-    bgStyle: "#FF7F7F",
+    label: TIER_DISPLAY_META.S.label,
+    bgStyle: TIER_DISPLAY_META.S.bgStyle,
     description: "文句なしの大当たり。めちゃくちゃ面白かった",
   },
   {
     tier: "A",
     containerId: "tier-A",
-    label: "A",
-    bgStyle: "#FFBF7F",
+    label: TIER_DISPLAY_META.A.label,
+    bgStyle: TIER_DISPLAY_META.A.bgStyle,
     description: "良ゲー。普通に楽しく遊べた",
   },
   {
     tier: "B",
     containerId: "tier-B",
-    label: "B",
-    bgStyle: "#FFE67F",
+    label: TIER_DISPLAY_META.B.label,
+    bgStyle: TIER_DISPLAY_META.B.bgStyle,
     description: "まあまあ。悪くはないけど印象は薄め",
   },
   {
     tier: "C",
     containerId: "tier-C",
-    label: "クソゲー",
-    bgStyle: "#B6ADC8",
+    label: TIER_DISPLAY_META.C.label,
+    bgStyle: TIER_DISPLAY_META.C.bgStyle,
     description: "もう二度とやらない",
     isKusoge: true,
     isSmallText: true,
@@ -172,7 +184,33 @@ function containerIdToTier(containerId: ContainerId): GameTier | null {
   }
 }
 
-function buildContainersFromGames(games: GameItem[]): ContainerMap {
+function getMemberTierFromGame(
+  game: GameItem,
+  memberId: string,
+  localOverrides?: Map<string, { tier: GameTier | null; tierOrder: number }>
+): { tier: GameTier | null; tierOrder: number } {
+  const override = localOverrides?.get(`${memberId}:${game.id}`);
+  if (override) {
+    return override;
+  }
+  const found = game.memberTiers?.find((item) => item.memberId === memberId);
+  if (found) {
+    return {
+      tier: found.tier ?? null,
+      tierOrder: found.tierOrder ?? 0,
+    };
+  }
+  return {
+    tier: null,
+    tierOrder: 0,
+  };
+}
+
+function buildContainersForPersonal(
+  games: GameItem[],
+  memberId: string,
+  localOverrides?: Map<string, { tier: GameTier | null; tierOrder: number }>
+): ContainerMap {
   const result: ContainerMap = {
     "tier-GOD": [],
     "tier-S": [],
@@ -182,12 +220,56 @@ function buildContainersFromGames(games: GameItem[]): ContainerMap {
     "tier-unassigned": [],
   };
 
-  const sorted = [...games].sort(
-    (a, b) => (a.tierOrder ?? 0) - (b.tierOrder ?? 0) || a.id - b.id
+  const withTier = games.map((game) => ({
+    game,
+    entry: getMemberTierFromGame(game, memberId, localOverrides),
+  }));
+
+  withTier.sort(
+    (a, b) => a.entry.tierOrder - b.entry.tierOrder || a.game.id - b.game.id
   );
 
+  for (const { game, entry } of withTier) {
+    const containerId = tierToContainerId(entry.tier);
+    result[containerId].push(game.id);
+  }
+
+  return result;
+}
+
+function buildContainersForAverage(games: GameItem[]): ContainerMap {
+  const result: ContainerMap = {
+    "tier-GOD": [],
+    "tier-S": [],
+    "tier-A": [],
+    "tier-B": [],
+    "tier-C": [],
+    "tier-unassigned": [],
+  };
+
+  const sorted = [...games].sort((a, b) => {
+    const scoreA =
+      typeof a.averageScore === "number" ? a.averageScore : -1;
+    const scoreB =
+      typeof b.averageScore === "number" ? b.averageScore : -1;
+    if (scoreB !== scoreA) return scoreB - scoreA;
+
+    const ratedA = a.ratedCount ?? 0;
+    const ratedB = b.ratedCount ?? 0;
+    if (ratedB !== ratedA) return ratedB - ratedA;
+
+    return a.id - b.id;
+  });
+
   for (const game of sorted) {
-    const containerId = tierToContainerId(game.tier ?? null);
+    const hasAverage =
+      typeof game.averageScore === "number" &&
+      Number.isFinite(game.averageScore) &&
+      game.averageTier !== null &&
+      game.averageTier !== undefined;
+    const containerId = hasAverage
+      ? tierToContainerId(game.averageTier ?? null)
+      : "tier-unassigned";
     result[containerId].push(game.id);
   }
 
@@ -255,9 +337,19 @@ function computeChangedUpdates(
 
 interface SortableTierTileProps {
   game: GameItem;
+  disabled: boolean;
+  showAverageBadge: boolean;
+  onSelect?: (game: GameItem) => void;
+  justDraggedRef: MutableRefObject<boolean>;
 }
 
-function SortableTierTile({ game }: SortableTierTileProps) {
+function SortableTierTile({
+  game,
+  disabled,
+  showAverageBadge,
+  onSelect,
+  justDraggedRef,
+}: SortableTierTileProps) {
   const {
     attributes,
     listeners,
@@ -265,24 +357,58 @@ function SortableTierTile({ game }: SortableTierTileProps) {
     transform,
     transition,
     isDragging,
-  } = useSortable({ id: game.id });
+  } = useSortable({ id: game.id, disabled });
 
   const style: CSSProperties = {
     transform: CSS.Transform.toString(transform),
     transition,
   };
 
+  const hasScore =
+    typeof game.averageScore === "number" &&
+    Number.isFinite(game.averageScore);
+
+  const handleClick = () => {
+    if (justDraggedRef.current) return;
+    onSelect?.(game);
+  };
+
+  const interactiveProps = disabled
+    ? onSelect
+      ? {
+          role: "button" as const,
+          tabIndex: 0,
+          onKeyDown: (e: React.KeyboardEvent<HTMLDivElement>) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              handleClick();
+            }
+          },
+        }
+      : {}
+    : { ...attributes, ...listeners };
+
   return (
     <div
       ref={setNodeRef}
       style={style}
-      {...attributes}
-      {...listeners}
+      {...interactiveProps}
+      onClick={handleClick}
       data-testid={`tier-tile-${game.steamAppId}`}
-      title={game.title}
-      className={`group relative w-[98px] sm:w-[132px] shrink-0 touch-none select-none rounded-xl border bg-white transition-shadow ${
+      title={
+        showAverageBadge && hasScore
+          ? `${game.title}（平均 ${game.averageScore!.toFixed(1)} / ${game.ratedCount ?? 0}人評価）`
+          : game.title
+      }
+      className={`group relative w-[98px] sm:w-[132px] shrink-0 select-none rounded-xl border bg-white transition-shadow ${
+        disabled ? "" : "touch-none"
+      } ${
         isDragging
           ? "border-dashed border-[#68A8F2] bg-[#EFF5FC]/60 opacity-35 shadow-none"
+          : disabled
+          ? `${
+              onSelect ? "cursor-pointer" : "cursor-default"
+            } border-[#D8E7F6] shadow-xs hover:border-[#9CC6F5] hover:shadow-sm`
           : "cursor-grab border-[#D8E7F6] shadow-xs hover:border-[#9CC6F5] hover:shadow-sm active:cursor-grabbing"
       }`}
     >
@@ -300,9 +426,31 @@ function SortableTierTile({ game }: SortableTierTileProps) {
           </div>
         )}
 
-        <div className="pointer-events-none absolute left-1 top-1 flex items-center justify-center rounded bg-black/45 p-0.5 text-white/90 opacity-0 transition-opacity group-hover:opacity-100">
-          <GripVertical className="h-3 w-3" />
-        </div>
+        {!disabled && (
+          <div className="pointer-events-none absolute left-1 top-1 flex items-center justify-center rounded bg-black/45 p-0.5 text-white/90 opacity-0 transition-opacity group-hover:opacity-100">
+            <GripVertical className="h-3 w-3" />
+          </div>
+        )}
+
+        {showAverageBadge && (
+          <div
+            data-testid={`tier-avg-badge-${game.steamAppId}`}
+            className={`pointer-events-none absolute right-1 top-1 inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[10px] font-extrabold leading-none shadow-xs ${
+              hasScore
+                ? "bg-[#1E3550]/85 text-[#FDE047]"
+                : "bg-slate-700/75 text-slate-200"
+            }`}
+          >
+            {hasScore ? (
+              <>
+                <Star className="h-2.5 w-2.5 fill-current" aria-hidden="true" />
+                <span>{game.averageScore!.toFixed(1)}</span>
+              </>
+            ) : (
+              <span>未評価</span>
+            )}
+          </div>
+        )}
       </div>
 
       <div className="px-1.5 py-1">
@@ -355,6 +503,10 @@ interface DroppableTierRowProps {
   itemIds: number[];
   gameMap: Map<number, GameItem>;
   isHighlighted: boolean;
+  isEditable: boolean;
+  isAverageView: boolean;
+  onSelectGame?: (game: GameItem) => void;
+  justDraggedRef: MutableRefObject<boolean>;
 }
 
 function DroppableTierRow({
@@ -370,9 +522,16 @@ function DroppableTierRow({
   itemIds,
   gameMap,
   isHighlighted,
+  isEditable,
+  isAverageView,
+  onSelectGame,
+  justDraggedRef,
 }: DroppableTierRowProps) {
-  const { setNodeRef, isOver } = useDroppable({ id: containerId });
-  const activeHighlight = isOver || isHighlighted;
+  const { setNodeRef, isOver } = useDroppable({
+    id: containerId,
+    disabled: !isEditable,
+  });
+  const activeHighlight = isEditable && (isOver || isHighlighted);
 
   return (
     <div
@@ -423,13 +582,24 @@ function DroppableTierRow({
         >
           {itemIds.length === 0 ? (
             <span className="text-xs text-[#9BB0C7]">
-              ここにゲームをドロップ
+              {isEditable
+                ? "ここにゲームをドロップ"
+                : "このランクのゲームはありません"}
             </span>
           ) : (
             itemIds.map((id) => {
               const game = gameMap.get(id);
               if (!game) return null;
-              return <SortableTierTile key={id} game={game} />;
+              return (
+                <SortableTierTile
+                  key={id}
+                  game={game}
+                  disabled={!isEditable}
+                  showAverageBadge={isAverageView}
+                  onSelect={onSelectGame}
+                  justDraggedRef={justDraggedRef}
+                />
+              );
             })
           )}
         </div>
@@ -443,6 +613,10 @@ interface DroppableUnassignedAreaProps {
   totalMemberGames: number;
   gameMap: Map<number, GameItem>;
   isHighlighted: boolean;
+  isEditable: boolean;
+  isAverageView: boolean;
+  onSelectGame?: (game: GameItem) => void;
+  justDraggedRef: MutableRefObject<boolean>;
 }
 
 function DroppableUnassignedArea({
@@ -450,9 +624,16 @@ function DroppableUnassignedArea({
   totalMemberGames,
   gameMap,
   isHighlighted,
+  isEditable,
+  isAverageView,
+  onSelectGame,
+  justDraggedRef,
 }: DroppableUnassignedAreaProps) {
-  const { setNodeRef, isOver } = useDroppable({ id: "tier-unassigned" });
-  const activeHighlight = isOver || isHighlighted;
+  const { setNodeRef, isOver } = useDroppable({
+    id: "tier-unassigned",
+    disabled: !isEditable,
+  });
+  const activeHighlight = isEditable && (isOver || isHighlighted);
 
   return (
     <div
@@ -466,7 +647,11 @@ function DroppableUnassignedArea({
     >
       <div className="flex items-center justify-between border-b border-[#E3EEF9] px-3.5 py-2">
         <span className="text-xs font-bold text-[#4A6887]">
-          未分類（ドラッグしてランク付け）
+          {isAverageView
+            ? "未評価（まだ誰もランク付けしていません）"
+            : isEditable
+            ? "未分類（ドラッグしてランク付け）"
+            : "未分類"}
         </span>
         <span className="rounded-full bg-[#EFF5FC] px-2 py-0.5 text-[11px] font-semibold text-[#5E7896]">
           {itemIds.length}本
@@ -484,14 +669,27 @@ function DroppableUnassignedArea({
           {itemIds.length === 0 ? (
             <span className="text-xs text-[#8BA2BC]">
               {totalMemberGames === 0
-                ? "このメンバー構成のプレイ済みゲームはありません"
+                ? isAverageView
+                  ? "プレイ済みのゲームはありません"
+                  : "このメンバーが参加しているプレイ済みゲームはありません"
+                : isAverageView
+                ? "未評価のゲームはありません"
                 : "未分類のゲームはありません"}
             </span>
           ) : (
             itemIds.map((id) => {
               const game = gameMap.get(id);
               if (!game) return null;
-              return <SortableTierTile key={id} game={game} />;
+              return (
+                <SortableTierTile
+                  key={id}
+                  game={game}
+                  disabled={!isEditable}
+                  showAverageBadge={isAverageView}
+                  onSelect={onSelectGame}
+                  justDraggedRef={justDraggedRef}
+                />
+              );
             })
           )}
         </div>
@@ -505,28 +703,90 @@ export function TierBoard({
   members,
   onGamesTierChange,
   onNotify,
+  currentMemberId,
+  onMemberTiersChange,
+  onSelectGame,
 }: TierBoardProps) {
-  const [selectedMemberIds, setSelectedMemberIds] = useState<string[]>(() => [
-    ...ALL_MEMBER_IDS,
-  ]);
+  const [storedMemberId, setStoredMemberId] = useState<string | null>(null);
+  const [viewMode, setViewMode] = useState<string>(() =>
+    currentMemberId && ALL_MEMBER_IDS.includes(currentMemberId)
+      ? currentMemberId
+      : MEMBERS[0].id
+  );
+  const [localOverrides, setLocalOverrides] = useState<
+    Map<string, { tier: GameTier | null; tierOrder: number }>
+  >(() => new Map());
 
-  const memberFilteredGames = useMemo(() => {
-    const selectedSet = new Set(selectedMemberIds);
-    return games.filter((game) => {
-      const rawIds =
-        game.memberIds && game.memberIds.length > 0
-          ? game.memberIds
-          : ALL_MEMBER_IDS;
-      const uniqueIds = Array.from(new Set(rawIds));
-      return (
-        uniqueIds.length === selectedSet.size &&
-        uniqueIds.every((id) => selectedSet.has(id))
-      );
-    });
-  }, [games, selectedMemberIds]);
+  const hasManualSwitchRef = useRef(false);
+
+  useEffect(() => {
+    let fromStorage: string | null = null;
+    try {
+      const raw = window.localStorage.getItem(CURRENT_MEMBER_STORAGE_KEY);
+      if (raw && ALL_MEMBER_IDS.includes(raw)) {
+        fromStorage = raw;
+      }
+    } catch {
+      // ignore storage errors
+    }
+    setStoredMemberId(fromStorage);
+
+    const resolved =
+      currentMemberId && ALL_MEMBER_IDS.includes(currentMemberId)
+        ? currentMemberId
+        : fromStorage;
+
+    if (!hasManualSwitchRef.current && resolved) {
+      setViewMode(resolved);
+    }
+  }, [currentMemberId]);
+
+  useEffect(() => {
+    setLocalOverrides(new Map());
+  }, [games]);
+
+  const activeCurrentMemberId =
+    currentMemberId && ALL_MEMBER_IDS.includes(currentMemberId)
+      ? currentMemberId
+      : storedMemberId ?? MEMBERS[0].id;
+
+  const isAverageView = viewMode === AVERAGE_VIEW_MODE;
+  const viewingMemberId = isAverageView ? null : viewMode;
+  const isEditable =
+    !isAverageView && viewingMemberId === activeCurrentMemberId;
+
+  const displayMembers: MemberProfile[] = useMemo(() => {
+    if (members.length > 0) return members;
+    return MEMBERS.map((m) => ({
+      id: m.id,
+      name: m.name,
+      color: m.color,
+      steamId64: m.steamId64,
+      avatarUrl: null,
+      profileUrl: "",
+      wishlistUrl: "",
+    }));
+  }, [members]);
+
+  const visibleGames = useMemo(() => {
+    const played = games.filter((g) => g.status === "played");
+    if (isAverageView || !viewingMemberId) {
+      return played;
+    }
+    return played.filter(
+      (game) =>
+        !game.memberIds ||
+        game.memberIds.length === 0 ||
+        game.memberIds.includes(viewingMemberId)
+    );
+  }, [games, isAverageView, viewingMemberId]);
+
+  const activeOverrides = onMemberTiersChange ? undefined : localOverrides;
 
   const [containers, setContainers] = useState<ContainerMap>(() =>
-    buildContainersFromGames(memberFilteredGames)
+    isAverageView || !viewingMemberId
+      ? buildContainersForAverage(visibleGames)
+      : buildContainersForPersonal(visibleGames, viewingMemberId, activeOverrides)
   );
   const [activeId, setActiveId] = useState<number | null>(null);
   const [overContainerId, setOverContainerId] = useState<ContainerId | null>(
@@ -538,6 +798,8 @@ export function TierBoard({
   const [isTipsOpen, setIsTipsOpen] = useState(false);
 
   const isDraggingRef = useRef(false);
+  const justDraggedRef = useRef(false);
+  const dragResetTimerRef = useRef<number | null>(null);
   const lastCrossMoveAtRef = useRef(0);
   const containersRef = useRef<ContainerMap>(containers);
   const snapshotRef = useRef<ContainerMap | null>(null);
@@ -549,23 +811,33 @@ export function TierBoard({
 
   const gameMap = useMemo(() => {
     const map = new Map<number, GameItem>();
-    for (const game of memberFilteredGames) {
+    for (const game of visibleGames) {
       map.set(game.id, game);
     }
     return map;
-  }, [memberFilteredGames]);
+  }, [visibleGames]);
 
   useEffect(() => {
     if (isDraggingRef.current) return;
-    const rebuilt = buildContainersFromGames(memberFilteredGames);
+    const rebuilt =
+      isAverageView || !viewingMemberId
+        ? buildContainersForAverage(visibleGames)
+        : buildContainersForPersonal(
+            visibleGames,
+            viewingMemberId,
+            activeOverrides
+          );
     containersRef.current = rebuilt;
     setContainers(rebuilt);
-  }, [memberFilteredGames]);
+  }, [visibleGames, isAverageView, viewingMemberId, activeOverrides]);
 
   useEffect(() => {
     return () => {
       if (saveTimerRef.current) {
         clearTimeout(saveTimerRef.current);
+      }
+      if (dragResetTimerRef.current !== null) {
+        window.clearTimeout(dragResetTimerRef.current);
       }
     };
   }, []);
@@ -580,6 +852,18 @@ export function TierBoard({
     document.addEventListener("keydown", handleKeyDown);
     return () => document.removeEventListener("keydown", handleKeyDown);
   }, [isTipsOpen]);
+
+  const scheduleJustDraggedReset = useCallback(() => {
+    if (dragResetTimerRef.current !== null) {
+      window.clearTimeout(dragResetTimerRef.current);
+    }
+    window.requestAnimationFrame(() => {
+      dragResetTimerRef.current = window.setTimeout(() => {
+        justDraggedRef.current = false;
+        dragResetTimerRef.current = null;
+      }, 0);
+    });
+  }, []);
 
   const sensors = useSensors(
     useSensor(PointerSensor, {
@@ -622,13 +906,27 @@ export function TierBoard({
 
   const persistUpdates = useCallback(
     async (
+      targetMemberId: string,
       changedUpdates: TierUpdateItem[],
       rollbackContainers: ContainerMap,
       rollbackGameMap: Map<number, { tier: GameTier | null; tierOrder: number }>
     ) => {
       if (changedUpdates.length === 0) return;
 
-      onGamesTierChange(changedUpdates);
+      if (onMemberTiersChange) {
+        onMemberTiersChange(targetMemberId, changedUpdates);
+      } else {
+        setLocalOverrides((prev) => {
+          const next = new Map(prev);
+          for (const item of changedUpdates) {
+            next.set(`${targetMemberId}:${item.id}`, {
+              tier: item.tier,
+              tierOrder: item.tierOrder,
+            });
+          }
+          return next;
+        });
+      }
 
       if (saveTimerRef.current) {
         clearTimeout(saveTimerRef.current);
@@ -643,8 +941,9 @@ export function TierBoard({
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
+            memberId: targetMemberId,
             items: changedUpdates.map(({ id, tier, tierOrder }) => ({
-              id,
+              gameId: id,
               tier,
               tier_order: tierOrder,
             })),
@@ -673,25 +972,38 @@ export function TierBoard({
       } catch (error) {
         if (saveSeqRef.current === currentSeq) {
           setSaveState("idle");
-        }
 
-        // ロールバック
-        containersRef.current = rollbackContainers;
-        setContainers(rollbackContainers);
+          // ロールバック（最新の保存リクエストのみ適用し、古いリクエスト遅延失敗による巻き戻しを防止）
+          containersRef.current = rollbackContainers;
+          setContainers(rollbackContainers);
 
-        const rollbackUpdates: TierUpdateItem[] = [];
-        for (const item of changedUpdates) {
-          const prev = rollbackGameMap.get(item.id);
-          if (prev) {
-            rollbackUpdates.push({
-              id: item.id,
-              tier: prev.tier,
-              tierOrder: prev.tierOrder,
-            });
+          const rollbackUpdates: TierUpdateItem[] = [];
+          for (const item of changedUpdates) {
+            const prev = rollbackGameMap.get(item.id);
+            if (prev) {
+              rollbackUpdates.push({
+                id: item.id,
+                tier: prev.tier,
+                tierOrder: prev.tierOrder,
+              });
+            }
           }
-        }
-        if (rollbackUpdates.length > 0) {
-          onGamesTierChange(rollbackUpdates);
+          if (rollbackUpdates.length > 0) {
+            if (onMemberTiersChange) {
+              onMemberTiersChange(targetMemberId, rollbackUpdates);
+            } else {
+              setLocalOverrides((prev) => {
+                const next = new Map(prev);
+                for (const item of rollbackUpdates) {
+                  next.set(`${targetMemberId}:${item.id}`, {
+                    tier: item.tier,
+                    tierOrder: item.tierOrder,
+                  });
+                }
+                return next;
+              });
+            }
+          }
         }
 
         const message =
@@ -699,125 +1011,132 @@ export function TierBoard({
         onNotify?.("error", message);
       }
     },
-    [onGamesTierChange, onNotify]
+    [onMemberTiersChange, onNotify]
   );
 
-  const captureGameSnapshot = useCallback(() => {
-    const map = new Map<number, { tier: GameTier | null; tierOrder: number }>();
-    for (const game of memberFilteredGames) {
-      map.set(game.id, {
-        tier: game.tier ?? null,
-        tierOrder: game.tierOrder ?? 0,
-      });
-    }
-    return map;
-  }, [memberFilteredGames]);
+  // 後方互換prop未使用警告の抑止用（レガシー全体更新が必要な場合のみ参照）
+  void onGamesTierChange;
 
-  const handleToggleMember = useCallback((memberId: string) => {
-    setSelectedMemberIds((prev) => {
-      if (prev.includes(memberId)) {
-        if (prev.length <= 1) return prev;
-        return prev.filter((id) => id !== memberId);
+  const captureGameSnapshot = useCallback(
+    (targetMemberId: string) => {
+      const map = new Map<
+        number,
+        { tier: GameTier | null; tierOrder: number }
+      >();
+      for (const game of visibleGames) {
+        map.set(
+          game.id,
+          getMemberTierFromGame(game, targetMemberId, activeOverrides)
+        );
       }
-      const nextSet = new Set([...prev, memberId]);
-      return ALL_MEMBER_IDS.filter((id) => nextSet.has(id));
-    });
-  }, []);
+      return map;
+    },
+    [visibleGames, activeOverrides]
+  );
 
-  const handleResetMembers = useCallback(() => {
-    setSelectedMemberIds([...ALL_MEMBER_IDS]);
+  const handleSelectViewMode = useCallback((nextMode: string) => {
+    hasManualSwitchRef.current = true;
+    setViewMode(nextMode);
   }, []);
-
-  const isAllMembersSelected =
-    selectedMemberIds.length === ALL_MEMBER_IDS.length;
 
   const handleDragStart = useCallback(
     (event: DragStartEvent) => {
+      if (!isEditable || !viewingMemberId) return;
       const id = event.active.id;
       if (typeof id !== "number") return;
 
+      if (dragResetTimerRef.current !== null) {
+        window.clearTimeout(dragResetTimerRef.current);
+        dragResetTimerRef.current = null;
+      }
       isDraggingRef.current = true;
+      justDraggedRef.current = true;
       lastCrossMoveAtRef.current = 0;
       setActiveId(id);
       snapshotRef.current = cloneContainers(containersRef.current);
-      prevGamesSnapshotRef.current = captureGameSnapshot();
+      prevGamesSnapshotRef.current = captureGameSnapshot(viewingMemberId);
       setOverContainerId(findContainer(containersRef.current, id));
     },
-    [captureGameSnapshot]
+    [isEditable, viewingMemberId, captureGameSnapshot]
   );
 
-  const handleDragOver = useCallback((event: DragOverEvent) => {
-    const { active, over } = event;
-    if (!over) {
-      setOverContainerId(null);
-      return;
-    }
+  const handleDragOver = useCallback(
+    (event: DragOverEvent) => {
+      if (!isEditable) return;
+      const { active, over } = event;
+      if (!over) {
+        setOverContainerId(null);
+        return;
+      }
 
-    const activeItemId = active.id;
-    if (typeof activeItemId !== "number") return;
+      const activeItemId = active.id;
+      if (typeof activeItemId !== "number") return;
 
-    const overId = over.id;
-    const prev = containersRef.current;
-    const activeContainer = findContainer(prev, activeItemId);
-    const overContainer = isContainerId(overId)
-      ? overId
-      : findContainer(prev, overId);
+      const overId = over.id;
+      const prev = containersRef.current;
+      const activeContainer = findContainer(prev, activeItemId);
+      const overContainer = isContainerId(overId)
+        ? overId
+        : findContainer(prev, overId);
 
-    setOverContainerId(overContainer);
+      setOverContainerId(overContainer);
 
-    // 無限ループ防止: 同一コンテナ内なら何もしない
-    if (!activeContainer || !overContainer || activeContainer === overContainer) {
-      return;
-    }
+      // 無限ループ防止: 同一コンテナ内なら何もしない
+      if (!activeContainer || !overContainer || activeContainer === overContainer) {
+        return;
+      }
 
-    // 2行目折り返し等で高さが急変した際の瞬間コンテナピンポンを防止
-    const now = performance.now();
-    if (now - lastCrossMoveAtRef.current < 150) {
-      return;
-    }
-    lastCrossMoveAtRef.current = now;
+      // 2行目折り返し等で高さが急変した際の瞬間コンテナピンポンを防止
+      const now = performance.now();
+      if (now - lastCrossMoveAtRef.current < 150) {
+        return;
+      }
+      lastCrossMoveAtRef.current = now;
 
-    const sourceItems = prev[activeContainer].filter((id) => id !== activeItemId);
-    const destItems = [...prev[overContainer]];
+      const sourceItems = prev[activeContainer].filter((id) => id !== activeItemId);
+      const destItems = [...prev[overContainer]];
 
-    let insertIndex: number;
-    if (isContainerId(overId)) {
-      insertIndex = destItems.length;
-    } else {
-      const overIndex = destItems.indexOf(overId as number);
-      if (overIndex === -1) {
+      let insertIndex: number;
+      if (isContainerId(overId)) {
         insertIndex = destItems.length;
       } else {
-        const activeRect = active.rect.current.translated;
-        const isBelow =
-          activeRect !== null &&
-          activeRect.top > over.rect.top + over.rect.height / 2;
-        const isRight =
-          activeRect !== null &&
-          activeRect.top <= over.rect.top + over.rect.height &&
-          activeRect.bottom >= over.rect.top &&
-          activeRect.left > over.rect.left + over.rect.width / 2;
-        insertIndex = isBelow || isRight ? overIndex + 1 : overIndex;
+        const overIndex = destItems.indexOf(overId as number);
+        if (overIndex === -1) {
+          insertIndex = destItems.length;
+        } else {
+          const activeRect = active.rect.current.translated;
+          const isBelow =
+            activeRect !== null &&
+            activeRect.top > over.rect.top + over.rect.height / 2;
+          const isRight =
+            activeRect !== null &&
+            activeRect.top <= over.rect.top + over.rect.height &&
+            activeRect.bottom >= over.rect.top &&
+            activeRect.left > over.rect.left + over.rect.width / 2;
+          insertIndex = isBelow || isRight ? overIndex + 1 : overIndex;
+        }
       }
-    }
 
-    const clampedIndex = Math.max(0, Math.min(insertIndex, destItems.length));
-    destItems.splice(clampedIndex, 0, activeItemId);
+      const clampedIndex = Math.max(0, Math.min(insertIndex, destItems.length));
+      destItems.splice(clampedIndex, 0, activeItemId);
 
-    const nextContainers: ContainerMap = {
-      ...prev,
-      [activeContainer]: sourceItems,
-      [overContainer]: destItems,
-    };
-    containersRef.current = nextContainers;
-    setContainers(nextContainers);
-  }, []);
+      const nextContainers: ContainerMap = {
+        ...prev,
+        [activeContainer]: sourceItems,
+        [overContainer]: destItems,
+      };
+      containersRef.current = nextContainers;
+      setContainers(nextContainers);
+    },
+    [isEditable]
+  );
 
   const handleDragEnd = useCallback(
     (event: DragEndEvent) => {
       const { active, over } = event;
 
       isDraggingRef.current = false;
+      scheduleJustDraggedReset();
       setActiveId(null);
       setOverContainerId(null);
 
@@ -825,7 +1144,7 @@ export function TierBoard({
       const rollbackGameMap = prevGamesSnapshotRef.current;
       snapshotRef.current = null;
 
-      if (!over || typeof active.id !== "number") {
+      if (!isEditable || !viewingMemberId || !over || typeof active.id !== "number") {
         if (initialSnapshot) {
           containersRef.current = initialSnapshot;
           setContainers(initialSnapshot);
@@ -885,14 +1204,20 @@ export function TierBoard({
       );
 
       if (changedUpdates.length > 0) {
-        void persistUpdates(changedUpdates, initialSnapshot, rollbackGameMap);
+        void persistUpdates(
+          viewingMemberId,
+          changedUpdates,
+          initialSnapshot,
+          rollbackGameMap
+        );
       }
     },
-    [persistUpdates]
+    [isEditable, viewingMemberId, persistUpdates, scheduleJustDraggedReset]
   );
 
   const handleDragCancel = useCallback(() => {
     isDraggingRef.current = false;
+    scheduleJustDraggedReset();
     setActiveId(null);
     setOverContainerId(null);
 
@@ -901,59 +1226,92 @@ export function TierBoard({
       setContainers(snapshotRef.current);
       snapshotRef.current = null;
     }
-  }, []);
+  }, [scheduleJustDraggedReset]);
 
   const activeGame = activeId !== null ? gameMap.get(activeId) ?? null : null;
 
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2.5 px-0.5">
-        <div className="flex flex-wrap items-center gap-2.5">
-          {/* 誰とやったゲームかでTier表を切り替え（初期状態: 4人全員ON） */}
+        <div className="flex flex-wrap items-center gap-2">
+          {/* 個人別 Tier 表 ＆ 全員の平均 切り替えバー */}
           <div
-            data-testid="tier-member-filter"
-            aria-label="メンバー構成でTier表を切り替え"
-            className="inline-flex flex-wrap items-center gap-2 rounded-full border border-[#DCE8F6] bg-white px-3 py-1.5 shadow-2xs"
+            data-testid="tier-view-switcher"
+            aria-label="Tier表の表示切り替え"
+            className="inline-flex max-w-full flex-wrap items-center gap-1.5 rounded-2xl sm:rounded-full border border-[#DCE8F6] bg-white px-2.5 py-1.5 shadow-2xs"
           >
-            <span className="text-[11px] font-semibold text-[#5E7896]">
-              メンバー
-            </span>
-            <div className="flex items-center gap-2">
-              {members.map((member) => {
-                const isOn = selectedMemberIds.includes(member.id);
-                return (
+            {displayMembers.map((member) => {
+              const isSelected = viewMode === member.id;
+              const isMe = member.id === activeCurrentMemberId;
+              return (
+                <button
+                  key={member.id}
+                  type="button"
+                  data-testid={`tier-view-member-${member.id}`}
+                  onClick={() => handleSelectViewMode(member.id)}
+                  aria-pressed={isSelected}
+                  title={`${member.name}のTier表${isMe ? "（自分・編集可）" : "（閲覧専用）"}`}
+                  className={`inline-flex items-center gap-1.5 rounded-full px-2 py-1 text-xs font-semibold transition active:scale-[0.97] ${
+                    isSelected
+                      ? "bg-[#EAF3FE] text-[#1E3A5F] ring-1 ring-[#7CB9F7]"
+                      : "text-[#5E7896] hover:bg-[#F4F8FD] hover:text-[#2B4865]"
+                  }`}
+                >
                   <MemberAvatar
-                    key={member.id}
                     member={member}
-                    size="sm"
-                    active={isOn}
-                    onClick={() => handleToggleMember(member.id)}
-                    title={`${member.name}: ${
-                      isOn ? "参加中（クリックで除外）" : "除外中（クリックで追加）"
-                    }`}
+                    size="xs"
+                    active={isSelected}
+                    readOnly
                   />
-                );
-              })}
-            </div>
+                  <span>{member.name}</span>
+                  {isMe && (
+                    <span className="rounded-full bg-[#4A89DC]/15 px-1.5 py-0.2 text-[10px] font-bold text-[#2B5D95]">
+                      自分
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+
+            <div className="mx-0.5 h-4 w-px bg-[#E2ECF7]" aria-hidden="true" />
+
+            <button
+              type="button"
+              data-testid="tier-view-average"
+              onClick={() => handleSelectViewMode(AVERAGE_VIEW_MODE)}
+              aria-pressed={isAverageView}
+              title="全員の評価を平均した総合Tier表"
+              className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold transition active:scale-[0.97] ${
+                isAverageView
+                  ? "bg-[#4A89DC] text-white shadow-2xs"
+                  : "text-[#4A6887] hover:bg-[#F4F8FD] hover:text-[#2B4865]"
+              }`}
+            >
+              <Users className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>全員の平均</span>
+            </button>
+
             <span
               data-testid="tier-filtered-count"
               className="rounded-full bg-[#EFF5FC] px-2 py-0.5 text-[11px] font-bold text-[#3B5978]"
             >
-              {memberFilteredGames.length}本
+              {visibleGames.length}本
             </span>
-            {!isAllMembersSelected && (
-              <button
-                type="button"
-                data-testid="tier-member-reset"
-                onClick={handleResetMembers}
-                title="4人全員に戻す"
-                className="inline-flex items-center gap-1 rounded-full border border-[#DCE8F6] bg-[#FAFDFE] px-2 py-0.5 text-[11px] font-medium text-[#5B7896] transition hover:border-[#8EC5FC] hover:bg-[#EAF3FE] hover:text-[#2B5D95]"
-              >
-                <RotateCcw className="h-3 w-3" aria-hidden="true" />
-                <span>全員</span>
-              </button>
-            )}
           </div>
+
+          {!isEditable && (
+            <span
+              data-testid="tier-readonly-badge"
+              className="inline-flex items-center gap-1 rounded-full border border-[#DCE8F6] bg-[#F8FBFF] px-2.5 py-1 text-[11px] font-semibold text-[#5B7896]"
+            >
+              <Lock className="h-3 w-3 text-[#7A94B0]" aria-hidden="true" />
+              <span>
+                {isAverageView
+                  ? "平均ビュー（閲覧専用）"
+                  : "編集不可（閲覧専用）"}
+              </span>
+            </span>
+          )}
 
           <button
             type="button"
@@ -1009,23 +1367,35 @@ export function TierBoard({
               itemIds={containers[row.containerId]}
               gameMap={gameMap}
               isHighlighted={
-                activeId !== null && overContainerId === row.containerId
+                isEditable &&
+                activeId !== null &&
+                overContainerId === row.containerId
               }
+              isEditable={isEditable}
+              isAverageView={isAverageView}
+              onSelectGame={onSelectGame}
+              justDraggedRef={justDraggedRef}
             />
           ))}
         </div>
 
         <DroppableUnassignedArea
           itemIds={containers["tier-unassigned"]}
-          totalMemberGames={memberFilteredGames.length}
+          totalMemberGames={visibleGames.length}
           gameMap={gameMap}
           isHighlighted={
-            activeId !== null && overContainerId === "tier-unassigned"
+            isEditable &&
+            activeId !== null &&
+            overContainerId === "tier-unassigned"
           }
+          isEditable={isEditable}
+          isAverageView={isAverageView}
+          onSelectGame={onSelectGame}
+          justDraggedRef={justDraggedRef}
         />
 
         <DragOverlay dropAnimation={null}>
-          {activeGame ? <TierTileOverlay game={activeGame} /> : null}
+          {activeGame && isEditable ? <TierTileOverlay game={activeGame} /> : null}
         </DragOverlay>
       </DndContext>
 

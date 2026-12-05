@@ -42,9 +42,44 @@ export interface GameItem {
   reviewCount: number | null;
   tier: GameTier | null;
   tierOrder: number;
+  memberTiers?: MemberTierInfo[];
+  averageScore?: number | null;
+  averageTier?: GameTier | null;
+  ratedCount?: number;
   createdAt: string;
   updatedAt: string;
   priceUpdatedAt: string;
+}
+
+export interface MemberTierInfo {
+  memberId: string;
+  tier: GameTier | null;
+  tierOrder: number;
+  score: number | null;
+}
+
+export interface GameScreenshotItem {
+  id: number;
+  gameId: number;
+  uploadedBy: string | null;
+  imageData: string;
+  caption: string | null;
+  createdAt: string;
+}
+
+export interface GamePlaytimeItem {
+  memberId: string;
+  playtimeMinutes: number | null;
+  updatedAt: string | null;
+}
+
+export interface GamePlaytimesResponse {
+  gameId: number;
+  steamAppId: number;
+  cached: boolean;
+  apiKeyConfigured: boolean;
+  updatedAt: string | null;
+  playtimes: GamePlaytimeItem[];
 }
 
 export interface SteamSearchCandidate {
