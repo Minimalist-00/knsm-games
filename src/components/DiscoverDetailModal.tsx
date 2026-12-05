@@ -235,10 +235,10 @@ export function DiscoverDetailModal({
   const hasAnyReviews = positiveReviews.length > 0 || negativeReviews.length > 0;
 
   const formatReviewPlaytime = (rev: SteamPreviewReview) => {
-    if (typeof rev.playtimeMinutes === "number" && rev.playtimeMinutes > 0 && rev.playtimeMinutes < 60) {
-      return `${rev.playtimeMinutes}分`;
+    if (typeof rev.playtimeMinutes === "number" && Number.isFinite(rev.playtimeMinutes)) {
+      return `${(rev.playtimeMinutes / 60).toFixed(1)}時間`;
     }
-    return `${rev.playtimeHours}時間`;
+    return `${rev.playtimeHours.toFixed(1)}時間`;
   };
 
   const renderReviewCard = (rev: SteamPreviewReview) => {

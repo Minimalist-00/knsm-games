@@ -137,11 +137,7 @@ async function compressImageFile(file: File): Promise<string> {
 
 function formatPlaytime(minutes: number | null): string {
   if (minutes === null) return "非公開 / 未取得";
-  if (minutes === 0) return "0分";
-  if (minutes < 60) return `${minutes}分`;
-  const hours = Math.floor(minutes / 60);
-  const rem = minutes % 60;
-  return rem > 0 ? `${hours}時間${rem}分` : `${hours}時間`;
+  return `${(minutes / 60).toFixed(1)}時間`;
 }
 
 function buildDefaultMemberTiers(
