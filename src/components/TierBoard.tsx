@@ -51,7 +51,6 @@ import {
   ALL_MEMBER_IDS,
   CURRENT_MEMBER_STORAGE_KEY,
   MEMBERS,
-  getMemberColor,
 } from "@/lib/members";
 import {
   TIER_DISPLAY_META,
@@ -86,14 +85,6 @@ type ContainerId =
 type ContainerMap = Record<ContainerId, number[]>;
 
 const AVERAGE_VIEW_MODE = "average";
-const COMBO_ALL_GAMES = "__all__";
-
-interface MemberComboOption {
-  key: string;
-  memberIds: string[];
-  label: string;
-  count: number;
-}
 
 function getEffectiveMemberIdsForGame(game: GameItem): string[] {
   const raw =
@@ -781,9 +772,9 @@ export function TierBoard({
       ? currentMemberId
       : MEMBERS[0].id
   );
-  const [selectedComboKey, setSelectedComboKey] = useState<string>(() =>
-    comboKeyFromMemberIds(ALL_MEMBER_IDS)
-  );
+  const [selectedComboMemberIds, setSelectedComboMemberIds] = useState<
+    string[]
+  >(() => [...ALL_MEMBER_IDS]);
   const [localOverrides, setLocalOverrides] = useState<
     Map<string, { tier: GameTier | null; tierOrder: number }>
   >(() => new Map());
@@ -844,72 +835,27 @@ export function TierBoard({
     [games]
   );
 
-  // 実際にプレイ済みゲームが1本以上存在する参加メンバー組み合わせ一覧（本数降順）
-  const comboOptions: MemberComboOption[] = useMemo(() => {
-    const map = new Map<string, { memberIds: string[]; count: number }>();
-    for (const game of playedGames) {
-      const ids = getEffectiveMemberIdsForGame(game);
-      const key = comboKeyFromMemberIds(ids);
-      const existing = map.get(key);
-      if (existing) {
-        existing.count += 1;
-      } else {
-        map.set(key, { memberIds: ids, count: 1 });
+  const handleToggleComboMember = useCallback((memberId: string) => {
+    setSelectedComboMemberIds((prev) => {
+      const exists = prev.includes(memberId);
+      if (exists) {
+        if (prev.length <= 1) return prev;
+        return prev.filter((id) => id !== memberId);
       }
-    }
-
-    const memberNameById = new Map(
-      displayMembers.map((m) => [m.id, m.name])
-    );
-
-    const list: MemberComboOption[] = Array.from(map.entries()).map(
-      ([key, info]) => {
-        const isAll = info.memberIds.length === ALL_MEMBER_IDS.length;
-        const names = info.memberIds
-          .map((id) => memberNameById.get(id) ?? id)
-          .join("・");
-        return {
-          key,
-          memberIds: info.memberIds,
-          label: isAll ? "4人全員" : names,
-          count: info.count,
-        };
-      }
-    );
-
-    const allMembersKey = comboKeyFromMemberIds(ALL_MEMBER_IDS);
-    list.sort((a, b) => {
-      if (a.key === allMembersKey && b.key !== allMembersKey) return -1;
-      if (b.key === allMembersKey && a.key !== allMembersKey) return 1;
-      if (b.count !== a.count) return b.count - a.count;
-      return b.memberIds.length - a.memberIds.length;
+      const nextSet = new Set([...prev, memberId]);
+      return ALL_MEMBER_IDS.filter((id) => nextSet.has(id));
     });
+  }, []);
 
-    return list;
-  }, [playedGames, displayMembers]);
-
-  // 選択中の組み合わせキーが存在しない場合は先頭（4人全員 or 最多組み合わせ）にフォールバック
-  const activeComboKey = useMemo(() => {
-    if (selectedComboKey === COMBO_ALL_GAMES) return COMBO_ALL_GAMES;
-    if (comboOptions.some((c) => c.key === selectedComboKey)) {
-      return selectedComboKey;
-    }
-    return comboOptions[0]?.key ?? COMBO_ALL_GAMES;
-  }, [selectedComboKey, comboOptions]);
-
-  const activeComboOption = useMemo(
-    () => comboOptions.find((c) => c.key === activeComboKey) ?? null,
-    [comboOptions, activeComboKey]
+  const activeComboKey = useMemo(
+    () => comboKeyFromMemberIds(selectedComboMemberIds),
+    [selectedComboMemberIds]
   );
 
-  const averageTargetMemberIds =
-    isAverageView && activeComboOption ? activeComboOption.memberIds : null;
+  const averageTargetMemberIds = isAverageView ? selectedComboMemberIds : null;
 
   const visibleGames = useMemo(() => {
     if (isAverageView) {
-      if (activeComboKey === COMBO_ALL_GAMES) {
-        return playedGames;
-      }
       return playedGames.filter(
         (game) =>
           comboKeyFromMemberIds(getEffectiveMemberIdsForGame(game)) ===
@@ -1394,10 +1340,18 @@ export function TierBoard({
   const viewingMemberProfile = viewingMemberId
     ? displayMembers.find((m) => m.id === viewingMemberId) ?? null
     : null;
+  const selectedComboLabel = useMemo(() => {
+    if (selectedComboMemberIds.length === ALL_MEMBER_IDS.length) {
+      return "4人全員";
+    }
+    const nameMap = new Map(displayMembers.map((m) => [m.id, m.name]));
+    return selectedComboMemberIds
+      .map((id) => nameMap.get(id) ?? id)
+      .join("・");
+  }, [selectedComboMemberIds, displayMembers]);
+
   const currentViewSummaryLabel = isAverageView
-    ? activeComboOption
-      ? `${activeComboOption.label}の平均`
-      : "全ゲームの平均"
+    ? `${selectedComboLabel}の平均`
     : viewingMemberProfile
     ? `${viewingMemberProfile.name}のTier表`
     : "Tier表";
@@ -1503,101 +1457,33 @@ export function TierBoard({
           </div>
         </div>
 
-        {/* みんなの平均モード時：実在する参加メンバー組み合わせピッカー */}
-        {isAverageView && comboOptions.length > 0 && (
+        {/* みんなの平均モード時：4人のアイコンON/OFFで組み合わせを選択 */}
+        {isAverageView && (
           <div
             data-testid="tier-combo-switcher"
             aria-label="組み合わせで絞り込み"
-            className="flex flex-wrap items-center gap-1.5 rounded-2xl border border-[#DCE8F6] bg-[#F7FAFE] px-3 py-2"
+            className="inline-flex flex-wrap items-center gap-2.5 rounded-full border border-[#DCE8F6] bg-white px-3.5 py-1.5 shadow-2xs"
           >
-            <span className="mr-0.5 text-[11px] font-bold text-[#5B7896]">
-              組み合わせ:
+            <span className="text-[11px] font-bold text-[#5B7896]">
+              組み合わせ
             </span>
-            {comboOptions.map((combo) => {
-              const isSelected = activeComboKey === combo.key;
-              const comboMembers = combo.memberIds
-                .map((id) => displayMembers.find((m) => m.id === id))
-                .filter((m): m is MemberProfile => Boolean(m));
-              const isAllFour =
-                combo.memberIds.length === ALL_MEMBER_IDS.length;
-
-              return (
-                <button
-                  key={combo.key}
-                  type="button"
-                  data-testid={`tier-combo-${combo.key}`}
-                  onClick={() => setSelectedComboKey(combo.key)}
-                  aria-pressed={isSelected}
-                  title={`${combo.label}（${combo.count}本）`}
-                  className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold transition active:scale-[0.97] ${
-                    isSelected
-                      ? "border-[#68A8F2] bg-[#EAF3FE] text-[#1E3A5F] shadow-2xs ring-1 ring-[#68A8F2]/40"
-                      : "border-[#DCE8F6] bg-white text-[#4A6887] hover:border-[#9CC6F5] hover:bg-[#F3F8FE]"
-                  }`}
-                >
-                  <span className="flex items-center -space-x-1.5">
-                    {comboMembers.map((member) => {
-                      const memberColor =
-                        member.color || getMemberColor(member.id);
-                      return (
-                        <span
-                          key={member.id}
-                          className="relative inline-flex h-5 w-5 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#E5EFFB] text-[9px] font-bold text-[#3B5B7C]"
-                          style={{
-                            boxShadow: `0 0 0 1.5px ${memberColor}`,
-                          }}
-                        >
-                          {member.avatarUrl ? (
-                            <img
-                              src={member.avatarUrl}
-                              alt={member.name}
-                              loading="lazy"
-                              className="h-full w-full object-cover"
-                            />
-                          ) : (
-                            <span>{member.name.slice(0, 1)}</span>
-                          )}
-                        </span>
-                      );
-                    })}
-                  </span>
-                  {isAllFour && <span>全員</span>}
-                  <span
-                    className={`rounded-full px-1.5 py-0.2 text-[10px] font-bold tabular-nums ${
-                      isSelected
-                        ? "bg-[#4A89DC] text-white"
-                        : "bg-[#EFF5FC] text-[#5E7896]"
+            <div className="flex items-center gap-2">
+              {displayMembers.map((member) => {
+                const isOn = selectedComboMemberIds.includes(member.id);
+                return (
+                  <MemberAvatar
+                    key={member.id}
+                    member={member}
+                    size="sm"
+                    active={isOn}
+                    onClick={() => handleToggleComboMember(member.id)}
+                    title={`${member.name}: ${
+                      isOn ? "ON（クリックで除外）" : "OFF（クリックで追加）"
                     }`}
-                  >
-                    {combo.count}
-                  </span>
-                </button>
-              );
-            })}
-
-            <button
-              type="button"
-              data-testid="tier-combo-all"
-              onClick={() => setSelectedComboKey(COMBO_ALL_GAMES)}
-              aria-pressed={activeComboKey === COMBO_ALL_GAMES}
-              title={`組み合わせを問わず全プレイ済みゲームを表示（${playedGames.length}本）`}
-              className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-semibold transition active:scale-[0.97] ${
-                activeComboKey === COMBO_ALL_GAMES
-                  ? "border-[#68A8F2] bg-[#EAF3FE] text-[#1E3A5F] shadow-2xs ring-1 ring-[#68A8F2]/40"
-                  : "border-[#DCE8F6] bg-white text-[#5E7896] hover:border-[#9CC6F5] hover:bg-[#F3F8FE]"
-              }`}
-            >
-              <span>すべて</span>
-              <span
-                className={`rounded-full px-1.5 py-0.2 text-[10px] font-bold tabular-nums ${
-                  activeComboKey === COMBO_ALL_GAMES
-                    ? "bg-[#4A89DC] text-white"
-                    : "bg-[#EFF5FC] text-[#5E7896]"
-                }`}
-              >
-                {playedGames.length}
-              </span>
-            </button>
+                  />
+                );
+              })}
+            </div>
           </div>
         )}
 
