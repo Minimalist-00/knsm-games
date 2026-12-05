@@ -88,9 +88,9 @@ export function GameCard({
     members.length > 0 &&
     ALL_MEMBER_IDS.every((id) => activeMemberIds.includes(id));
 
-  // 「やりたい」は 4人全員ON のとき非表示、1〜3人(例外)のみ表示。「プレイ済み」は全員ON含めて表示。
-  const shouldShowMembers =
-    activeMembers.length > 0 && (isPlayed || !isAllMembersActive);
+  // 「やりたい」は 4人全員ON のとき非表示、1〜3人(例外)のみカード下部に表示。「プレイ済み」はサムネ左下に表示。
+  const shouldShowBottomMembers =
+    !isPlayed && activeMembers.length > 0 && !isAllMembersActive;
 
   // やりたい投票（♡）
   const votedMemberIds = game.votedMemberIds ?? [];
@@ -229,6 +229,42 @@ export function GameCard({
             <Heart className="h-3 w-3 shrink-0 fill-rose-400 text-rose-400" />
             <div className="flex items-center -space-x-1.5">
               {votedMembers.map((member) => {
+                const memberColor = member.color || getMemberColor(member.id);
+                return (
+                  <span
+                    key={member.id}
+                    title={member.name}
+                    className="relative inline-flex h-5 w-5 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#E5EFFB] text-[9px] font-bold text-[#3B5B7C] sm:h-6 sm:w-6"
+                    style={{
+                      boxShadow: `0 0 0 2px ${memberColor}`,
+                    }}
+                  >
+                    {member.avatarUrl ? (
+                      <img
+                        src={member.avatarUrl}
+                        alt={member.name}
+                        loading="lazy"
+                        className="h-full w-full object-cover"
+                      />
+                    ) : (
+                      <span>{member.name.slice(0, 1)}</span>
+                    )}
+                  </span>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* 左下: プレイ済み参加メンバーアバターピル（ハートなし、画像内左下に表示） */}
+        {isPlayed && activeMembers.length > 0 && (
+          <div
+            data-testid={`card-members-${game.steamAppId}`}
+            className="pointer-events-none absolute bottom-1.5 left-1.5 flex items-center rounded-full bg-black/55 px-1.5 py-1 backdrop-blur-sm sm:bottom-2 sm:left-2 sm:px-2"
+            aria-label={`プレイ済みメンバー: ${activeMembers.map((m) => m.name).join("・")}`}
+          >
+            <div className="flex items-center -space-x-1.5">
+              {activeMembers.map((member) => {
                 const memberColor = member.color || getMemberColor(member.id);
                 return (
                   <span
@@ -518,8 +554,8 @@ export function GameCard({
           )}
         </button>
 
-        {/* 参加メンバー表示（読み取り専用：やりたいは4人未満の例外のみ、プレイ済みは常に表示） */}
-        {shouldShowMembers && (
+        {/* 参加メンバー表示（「やりたい」で4人未満の例外のみカード下部に表示） */}
+        {shouldShowBottomMembers && (
           <div
             data-testid={`card-members-${game.steamAppId}`}
             className="flex items-center gap-1.5 pt-0.5"
