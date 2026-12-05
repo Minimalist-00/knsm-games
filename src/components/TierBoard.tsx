@@ -813,9 +813,15 @@ export function TierBoard({
       : storedMemberId ?? MEMBERS[0].id;
 
   const isAverageView = viewMode === AVERAGE_VIEW_MODE;
-  const viewingMemberId = isAverageView ? null : viewMode;
-  const isEditable =
-    !isAverageView && viewingMemberId === activeCurrentMemberId;
+  const isSingleMemberInAverage =
+    isAverageView && selectedComboMemberIds.length === 1;
+  const viewingMemberId = isAverageView
+    ? isSingleMemberInAverage
+      ? selectedComboMemberIds[0]
+      : null
+    : activeCurrentMemberId;
+  const isShowingAverageScores = isAverageView && !isSingleMemberInAverage;
+  const isEditable = !isAverageView && viewingMemberId === activeCurrentMemberId;
 
   const displayMembers: MemberProfile[] = useMemo(() => {
     if (members.length > 0) return members;
@@ -830,12 +836,21 @@ export function TierBoard({
     }));
   }, [members]);
 
+  const myMemberProfile = useMemo(
+    () =>
+      displayMembers.find((m) => m.id === activeCurrentMemberId) ??
+      displayMembers[0],
+    [displayMembers, activeCurrentMemberId]
+  );
+
   const playedGames = useMemo(
     () => games.filter((g) => g.status === "played"),
     [games]
   );
 
   const handleToggleComboMember = useCallback((memberId: string) => {
+    hasManualSwitchRef.current = true;
+    setViewMode(AVERAGE_VIEW_MODE);
     setSelectedComboMemberIds((prev) => {
       const exists = prev.includes(memberId);
       if (exists) {
@@ -852,10 +867,12 @@ export function TierBoard({
     [selectedComboMemberIds]
   );
 
-  const averageTargetMemberIds = isAverageView ? selectedComboMemberIds : null;
+  const averageTargetMemberIds = isShowingAverageScores
+    ? selectedComboMemberIds
+    : null;
 
   const visibleGames = useMemo(() => {
-    if (isAverageView) {
+    if (isShowingAverageScores) {
       return playedGames.filter(
         (game) =>
           comboKeyFromMemberIds(getEffectiveMemberIdsForGame(game)) ===
@@ -868,25 +885,12 @@ export function TierBoard({
     return playedGames.filter((game) =>
       getEffectiveMemberIdsForGame(game).includes(viewingMemberId)
     );
-  }, [playedGames, isAverageView, activeComboKey, viewingMemberId]);
-
-  const memberGameCounts = useMemo(() => {
-    const map = new Map<string, number>();
-    for (const m of displayMembers) {
-      map.set(m.id, 0);
-    }
-    for (const game of playedGames) {
-      for (const id of getEffectiveMemberIdsForGame(game)) {
-        map.set(id, (map.get(id) ?? 0) + 1);
-      }
-    }
-    return map;
-  }, [playedGames, displayMembers]);
+  }, [playedGames, isShowingAverageScores, activeComboKey, viewingMemberId]);
 
   const activeOverrides = onMemberTiersChange ? undefined : localOverrides;
 
   const [containers, setContainers] = useState<ContainerMap>(() =>
-    isAverageView || !viewingMemberId
+    isShowingAverageScores || !viewingMemberId
       ? buildContainersForAverage(visibleGames, averageTargetMemberIds)
       : buildContainersForPersonal(visibleGames, viewingMemberId, activeOverrides)
   );
@@ -922,7 +926,7 @@ export function TierBoard({
   useEffect(() => {
     if (isDraggingRef.current) return;
     const rebuilt =
-      isAverageView || !viewingMemberId
+      isShowingAverageScores || !viewingMemberId
         ? buildContainersForAverage(visibleGames, averageTargetMemberIds)
         : buildContainersForPersonal(
             visibleGames,
@@ -933,7 +937,7 @@ export function TierBoard({
     setContainers(rebuilt);
   }, [
     visibleGames,
-    isAverageView,
+    isShowingAverageScores,
     viewingMemberId,
     activeOverrides,
     averageTargetMemberIds,
@@ -1350,7 +1354,7 @@ export function TierBoard({
       .join("・");
   }, [selectedComboMemberIds, displayMembers]);
 
-  const currentViewSummaryLabel = isAverageView
+  const currentViewSummaryLabel = isShowingAverageScores
     ? `${selectedComboLabel}の平均`
     : viewingMemberProfile
     ? `${viewingMemberProfile.name}のTier表`
@@ -1358,73 +1362,87 @@ export function TierBoard({
 
   return (
     <div className="space-y-3.5">
-      <div className="space-y-2.5 px-0.5">
+      <div className="space-y-2 px-0.5">
         <div className="flex flex-wrap items-center justify-between gap-2.5">
           <div className="flex flex-wrap items-center gap-2">
-            {/* 個人別 Tier 表 ＆ みんなの平均 切り替えバー */}
+            {/* 1行統合バー：「自分」 + 「みんなの平均（右横に4人アイコンON/OFF）」 */}
             <div
               data-testid="tier-view-switcher"
               aria-label="Tier表の表示切り替え"
-              className="inline-flex max-w-full flex-wrap items-center gap-1 rounded-2xl border border-[#DCE8F6] bg-white px-2 py-1.5 shadow-2xs sm:gap-1.5 sm:rounded-full sm:px-2.5"
+              className="inline-flex max-w-full flex-wrap items-center gap-1.5 rounded-2xl border border-[#DCE8F6] bg-white px-2 py-1.5 shadow-2xs sm:rounded-full sm:px-2.5"
             >
-              {displayMembers.map((member) => {
-                const isSelected = viewMode === member.id;
-                const isMe = member.id === activeCurrentMemberId;
-                const count = memberGameCounts.get(member.id) ?? 0;
-                return (
-                  <button
-                    key={member.id}
-                    type="button"
-                    data-testid={`tier-view-member-${member.id}`}
-                    onClick={() => handleSelectViewMode(member.id)}
-                    aria-pressed={isSelected}
-                    title={`${member.name}のTier表（${count}本・${isMe ? "自分・編集可" : "閲覧専用"}）`}
-                    className={`inline-flex items-center gap-1.5 rounded-full px-2 py-1 text-xs font-semibold transition active:scale-[0.97] ${
-                      isSelected
-                        ? "bg-[#EAF3FE] text-[#1E3A5F] ring-1 ring-[#7CB9F7]"
-                        : "text-[#5E7896] hover:bg-[#F4F8FD] hover:text-[#2B4865]"
-                    }`}
-                  >
-                    <MemberAvatar
-                      member={member}
-                      size="xs"
-                      active={isSelected}
-                      readOnly
-                    />
-                    <span>{member.name}</span>
-                    {isMe && (
-                      <span className="rounded-full bg-[#4A89DC]/15 px-1.5 py-0.2 text-[10px] font-bold text-[#2B5D95]">
-                        自分
-                      </span>
-                    )}
-                    <span
-                      className={`text-[10px] font-bold tabular-nums ${
-                        isSelected ? "text-[#3B6EA8]" : "text-[#8BA4BF]"
-                      }`}
-                    >
-                      {count}
-                    </span>
-                  </button>
-                );
-              })}
+              {/* 自分（D&D編集可） */}
+              <button
+                type="button"
+                data-testid={`tier-view-member-${activeCurrentMemberId}`}
+                onClick={() => handleSelectViewMode(activeCurrentMemberId)}
+                aria-pressed={!isAverageView}
+                title={`${myMemberProfile.name}のTier表（編集可）`}
+                className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold transition active:scale-[0.97] ${
+                  !isAverageView
+                    ? "bg-[#EAF3FE] text-[#1E3A5F] ring-1 ring-[#7CB9F7]"
+                    : "text-[#5E7896] hover:bg-[#F4F8FD] hover:text-[#2B4865]"
+                }`}
+              >
+                <MemberAvatar
+                  member={myMemberProfile}
+                  size="xs"
+                  active={!isAverageView}
+                  readOnly
+                />
+                <span>自分</span>
+              </button>
 
               <div className="mx-0.5 h-4 w-px bg-[#E2ECF7]" aria-hidden="true" />
 
-              <button
-                type="button"
-                data-testid="tier-view-average"
-                onClick={() => handleSelectViewMode(AVERAGE_VIEW_MODE)}
-                aria-pressed={isAverageView}
-                title="参加メンバーの組み合わせごとに平均スコアで並べる総合Tier表"
-                className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold transition active:scale-[0.97] ${
+              {/* みんなの平均 + 4人アイコンON/OFF（横並びで1クリック切替） */}
+              <div
+                className={`inline-flex flex-wrap items-center gap-1.5 rounded-full px-1.5 py-0.5 transition ${
                   isAverageView
-                    ? "bg-[#4A89DC] text-white shadow-2xs"
-                    : "text-[#4A6887] hover:bg-[#F4F8FD] hover:text-[#2B4865]"
+                    ? "bg-[#EAF3FE] ring-1 ring-[#7CB9F7]"
+                    : "hover:bg-[#F4F8FD]"
                 }`}
               >
-                <Users className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>みんなの平均</span>
-              </button>
+                <button
+                  type="button"
+                  data-testid="tier-view-average"
+                  onClick={() => handleSelectViewMode(AVERAGE_VIEW_MODE)}
+                  aria-pressed={isAverageView}
+                  title="選択したメンバーの組み合わせ平均を表示"
+                  className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-semibold transition active:scale-[0.97] ${
+                    isAverageView
+                      ? "bg-[#4A89DC] text-white shadow-2xs"
+                      : "text-[#4A6887] hover:text-[#2B4865]"
+                  }`}
+                >
+                  <Users className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>みんなの平均</span>
+                </button>
+
+                <div
+                  data-testid="tier-combo-switcher"
+                  aria-label="メンバーの組み合わせを切り替え"
+                  className={`flex items-center gap-1.5 pr-1 transition ${
+                    isAverageView ? "opacity-100" : "opacity-70 hover:opacity-100"
+                  }`}
+                >
+                  {displayMembers.map((member) => {
+                    const isOn = selectedComboMemberIds.includes(member.id);
+                    return (
+                      <MemberAvatar
+                        key={member.id}
+                        member={member}
+                        size="xs"
+                        active={isOn}
+                        onClick={() => handleToggleComboMember(member.id)}
+                        title={`${member.name}: ${
+                          isOn ? "ON（クリックで除外）" : "OFF（クリックで追加）"
+                        }`}
+                      />
+                    );
+                  })}
+                </div>
+              </div>
             </div>
 
             <button
@@ -1456,36 +1474,6 @@ export function TierBoard({
             )}
           </div>
         </div>
-
-        {/* みんなの平均モード時：4人のアイコンON/OFFで組み合わせを選択 */}
-        {isAverageView && (
-          <div
-            data-testid="tier-combo-switcher"
-            aria-label="組み合わせで絞り込み"
-            className="inline-flex flex-wrap items-center gap-2.5 rounded-full border border-[#DCE8F6] bg-white px-3.5 py-1.5 shadow-2xs"
-          >
-            <span className="text-[11px] font-bold text-[#5B7896]">
-              組み合わせ
-            </span>
-            <div className="flex items-center gap-2">
-              {displayMembers.map((member) => {
-                const isOn = selectedComboMemberIds.includes(member.id);
-                return (
-                  <MemberAvatar
-                    key={member.id}
-                    member={member}
-                    size="sm"
-                    active={isOn}
-                    onClick={() => handleToggleComboMember(member.id)}
-                    title={`${member.name}: ${
-                      isOn ? "ON（クリックで除外）" : "OFF（クリックで追加）"
-                    }`}
-                  />
-                );
-              })}
-            </div>
-          </div>
-        )}
 
         {/* 現在表示中のビュー名・対象本数・編集可否の明確なステータス行 */}
         <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -1540,7 +1528,7 @@ export function TierBoard({
                 overContainerId === row.containerId
               }
               isEditable={isEditable}
-              isAverageView={isAverageView}
+              isAverageView={isShowingAverageScores}
               averageTargetMemberIds={averageTargetMemberIds}
               onSelectGame={onSelectGame}
               justDraggedRef={justDraggedRef}
@@ -1558,7 +1546,7 @@ export function TierBoard({
             overContainerId === "tier-unassigned"
           }
           isEditable={isEditable}
-          isAverageView={isAverageView}
+          isAverageView={isShowingAverageScores}
           averageTargetMemberIds={averageTargetMemberIds}
           onSelectGame={onSelectGame}
           justDraggedRef={justDraggedRef}
